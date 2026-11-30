@@ -1,0 +1,460 @@
+:root {
+  --bg: #0a0e13;
+  --ink: #eef3f8;
+  --muted: #9aa8b7;
+  --glass: rgba(12, 17, 24, 0.66);
+  --line: rgba(255, 255, 255, 0.1);
+  --ramen: #1ebbff;
+  --danger: #ff4d4d;
+  --hold: #ffb020;
+  --ok: #3ddc97;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: pointer;
+  transition: filter 0.6s ease;
+}
+
+/* Mood: a red edge glow without ramen, a blue one with it */
+#vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.8s ease, box-shadow 0.8s ease;
+  box-shadow: inset 0 0 220px 40px rgba(0, 0, 0, 0.55);
+}
+body.danger #vignette {
+  opacity: 1;
+  box-shadow: inset 0 0 260px 30px rgba(255, 50, 50, 0.32);
+}
+body.ramen #vignette {
+  opacity: 1;
+  box-shadow: inset 0 0 260px 30px rgba(30, 187, 255, 0.22);
+}
+
+#flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 80, 80, 0.55), rgba(255, 30, 30, 0.15) 60%, transparent);
+  opacity: 0;
+}
+#flash.go {
+  animation: flash 0.7s ease-out;
+}
+@keyframes flash {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.brand {
+  position: fixed;
+  top: 22px;
+  left: 28px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  font-size: 15px;
+  opacity: 0.9;
+  pointer-events: none;
+}
+.brand svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* Shared glass panel */
+.card,
+.request,
+.verdict,
+.ticket {
+  position: fixed;
+  background: var(--glass);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.45s ease, transform 0.45s ease;
+  pointer-events: none;
+}
+.on {
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+/* Story card */
+.card {
+  left: 28px;
+  bottom: 92px;
+  width: min(560px, calc(100vw - 32px));
+  padding: 22px 26px 24px;
+}
+.kicker {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.card h1 {
+  margin: 0;
+  font-size: clamp(22px, 2.3vw, 32px);
+  line-height: 1.22;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.card p {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.card.danger {
+  border-color: rgba(255, 77, 77, 0.45);
+}
+.card.danger .kicker {
+  color: #ff9a9a;
+}
+.card.ramen {
+  border-color: rgba(30, 187, 255, 0.45);
+}
+.card.ramen .kicker {
+  color: #8bdcff;
+}
+.card.hero {
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%) !important;
+  text-align: center;
+  width: min(760px, calc(100vw - 32px));
+  padding: 34px 40px 36px;
+}
+.card.hero h1 {
+  font-size: clamp(28px, 3.6vw, 48px);
+}
+.incident {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.inc-label {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ff9a9a;
+  font-weight: 600;
+}
+.inc-text {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #d5dde6;
+}
+.inc-ref {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Planner request */
+.request {
+  top: 74px;
+  left: 28px;
+  max-width: min(460px, calc(100vw - 32px));
+  padding: 14px 18px 16px;
+}
+.request-label {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+}
+.request-text {
+  margin-top: 6px;
+  font-size: 19px;
+  line-height: 1.35;
+  font-weight: 550;
+}
+
+/* Policy verdict */
+.verdict {
+  top: 74px;
+  right: 28px;
+  width: min(380px, calc(100vw - 32px));
+  padding: 16px 20px 18px;
+  border-color: rgba(30, 187, 255, 0.45);
+}
+.verdict-label {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8bdcff;
+  font-weight: 600;
+}
+.verdict blockquote {
+  margin: 8px 0 14px;
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 550;
+}
+.verdict-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.chip {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 6px 10px;
+  border-radius: 999px;
+}
+.chip.stop {
+  background: rgba(255, 176, 32, 0.16);
+  color: var(--hold);
+  border: 1px solid rgba(255, 176, 32, 0.5);
+}
+.chip.ok {
+  background: rgba(61, 220, 151, 0.14);
+  color: var(--ok);
+  border: 1px solid rgba(61, 220, 151, 0.5);
+}
+.by {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Work order ticket (chapter 1) */
+.ticket {
+  top: 74px;
+  right: 28px;
+  width: 240px;
+  padding: 14px 18px;
+  font-size: 14px;
+}
+.verdict.on ~ .ticket.on,
+.ticket.on:has(~ .verdict.on) {
+  top: 300px;
+}
+.ticket-head {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.ticket-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+.ticket-row span {
+  color: var(--muted);
+}
+.ticket-row s {
+  color: var(--muted);
+  font-weight: 400;
+}
+.ticket-status {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ok);
+}
+.ticket.bad .ticket-status {
+  color: var(--hold);
+}
+.ticket.quiet .ticket-status {
+  color: var(--muted);
+}
+
+/* Mode pill */
+.mode {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translate(-50%, -6px);
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0;
+  transition: opacity 0.4s ease, transform 0.4s ease;
+  pointer-events: none;
+}
+.mode.on {
+  transform: translate(-50%, 0) !important;
+}
+.mode.without {
+  background: rgba(255, 77, 77, 0.16);
+  border: 1px solid rgba(255, 77, 77, 0.6);
+  color: #ffb0b0;
+}
+.mode.with {
+  background: rgba(30, 187, 255, 0.16);
+  border: 1px solid rgba(30, 187, 255, 0.6);
+  color: #a6e6ff;
+}
+
+/* Controls */
+.controls {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 999px;
+  background: rgba(12, 17, 24, 0.5);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0.55;
+  transition: opacity 0.3s ease;
+}
+.controls:hover {
+  opacity: 1;
+}
+.ctl {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 600 15px var(--font);
+  min-width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.ctl:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.ctl.auto {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  padding: 0 12px;
+  color: var(--muted);
+}
+.ctl.auto.on {
+  color: var(--ramen);
+}
+#next.pulse {
+  animation: pulse 1.8s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    background: rgba(30, 187, 255, 0.2);
+  }
+}
+.dots {
+  display: flex;
+  gap: 7px;
+}
+.dot {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+}
+.dot.done {
+  background: rgba(255, 255, 255, 0.55);
+}
+.dot.now {
+  background: var(--ramen);
+  transform: scale(1.3);
+}
+
+/* Fade between chapters and for the rewind */
+.veil {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #05080b;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.veil.on {
+  opacity: 1;
+}
+
+@media (max-width: 720px) {
+  .card {
+    left: 16px;
+    bottom: 76px;
+    padding: 16px 18px;
+  }
+  .request {
+    left: 16px;
+    top: 64px;
+  }
+  .verdict,
+  .ticket {
+    right: 16px;
+    top: auto;
+    bottom: 76px;
+  }
+  .verdict.on ~ .card,
+  .brand span {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .request,
+  .verdict,
+  .ticket,
+  .mode,
+  .veil {
+    transition: none;
+  }
+}
