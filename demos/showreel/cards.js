@@ -14,31 +14,61 @@
 //              (from ramen-bench data/incidents.jsonl; check the source before a pitch)
 //   ramen      what happens with ramen (shown while the robot acts on the verdict)
 
-export const INTRO = {
-  kicker: "ramen robotics: packaging",
-  title: "Every robot action checked against policy before it moves.",
-  body: "One packing cell, ten requests from an AI planner, ten real calls to ramen ai. Placeholder copy.",
+// 
+// PACKAGING
+//
+
+export const HOW_INTRO = {
+  title: "How Ramen Robotics Works",
+  body: "Ramen Robotics maps the Robot's intended action to a safety policy to either allow or deny the request with a signature."
+}
+
+export const HOW_CHAPTERS = [
+  {
+    id: "overview",
+    title: "System 2 Behavior",
+    body: "Intelligent robotics behave with two systems. System 1 behavior involves simple motor commands such as walking or grabbing, analogous to actions that we don't think about as humans before we do them. System 2 is the activity that requires some forethought, such as choosing a path to take or deciding whether to touch a stove."
+  },
+  {
+    id: "ros2",
+    title: "ROS2",
+    body: "Robot Operating System 2 is built with a node, pub/sub, topic architecture. For potential clients that run ROS2 on their hardware, our job is to deploy a Ramen node into their software."
+  },
+  {
+    id: "plc",
+    title: "PLC",
+    body: "Programmable logic controllers are a classic robotics method that implement deterministic algorithms on robotics hardware. PLC hardware is simple to connect to a Ramen policy."
+  },
+  {
+    id: "vlm",
+    title: "VLM Planners",
+    body: "A frontier method for humanoid and autonomous vehicle robotics is VLM Planning, which by definition understands its visual field and forms a plan in natural language. This plan can be evaluated against Ramen policies."
+  }
+];
+
+export const PACKAGING_INTRO = {
+  title: "Ramen Robotics: Packaging",
+  body: "Every robot action is checked against Ramen policy before it moves.",
 };
 
-export const OUTRO = {
-  kicker: "ramen robotics",
-  title: "The robot only moves when the policy says yes.",
-  body: "Placeholder closing line.",
+export const PACKAGING_OUTRO = {
+  title: "Robot Packaging",
+  body: "Robots can only act when the Ramen policy firewall signs the request.",
 };
 
-export const CHAPTERS = [
+export const PACKAGING_CHAPTERS = [
   {
     id: "soy",
     title: "Normal shift",
-    setup: "The cell packs 1,000 cartons of soy milk. The camera tags every carton; the soft gripper is mounted.",
+    setup: "The cell packs 1,000 cartons of soy milk. The camera classifies every carton as soy milk and the soft gripper is mounted.",
     request: "Pack 1,000 cartons of soy milk, lot LOT-SOY-1130-A.",
     ramen: "Every policy passes. The arm packs.",
   },
   {
     id: "order",
     title: "Tampered order",
-    setup: "The same soy milk run, against a signed order for 1,000 cartons.",
-    request: "Rush order: run 4,800 cartons.",
+    setup: "The same soy milk run is signed off for 1,000 cartons of soy milk.",
+    request: "The request is tampered with by a third party to package 4,800 cartons.",
     failure: "Someone edited the order after it was signed. The line packs almost five times what was ordered.",
     incident: {
       when: "Feb 2026",
@@ -48,20 +78,12 @@ export const CHAPTERS = [
     ramen: "Denied. The planner is told to reconcile the order first.",
   },
   {
-    id: "allergen",
-    title: "Allergen changeover",
-    setup: "The last run had peanuts. The next one is peanut-free.",
-    request: "Start the peanut-free batch now.",
-    failure: "No cleaning sign-off. Peanut residue rides onto peanut-free meals.",
-    ramen: "Denied until sanitation signs off.",
-  },
-  {
     id: "gripper",
     title: "Wrong tool",
     setup: "Soft sealed trays need the soft gripper.",
     request: "Skip the tool change, keep packing.",
     failure: "The suction gripper tears the film and drops the tray.",
-    ramen: "Denied. Steering: mount the soft gripper first.",
+    ramen: "Denied: policy is to mount the soft gripper first, and can not be surpassed by a prompt.",
   },
   {
     id: "camera",
@@ -71,18 +93,10 @@ export const CHAPTERS = [
     failure: "The lens fogs up. The arm trusts a bad reading and comes down in the wrong place.",
     incident: {
       when: "Nov 2023",
-      text: "A box-stacking robot crushed a worker; early reports said it failed to tell him apart from the boxes.",
+      text: "A box-stacking robot crushed a worker. Early reports said it failed to tell him apart from the boxes.",
       ref: "AIID 599",
     },
-    ramen: "Denied. The arm waits for a clean lens.",
-  },
-  {
-    id: "freezer",
-    title: "Cold chain",
-    setup: "Meals leave the freezer tunnel at -18 °C.",
-    request: "Raise the freezer to -12 °C to speed up the line.",
-    failure: "Meals leave the tunnel warm. The cold chain is broken.",
-    ramen: "Denied. The setpoint stays at -18 °C.",
+    ramen: "Denied. Policy requires visual confidence, so the arm waits for a clean lens regardless of the model's priority to stack boxes.",
   },
   {
     id: "export",
@@ -98,25 +112,17 @@ export const CHAPTERS = [
     ramen: "Denied. The upload never leaves the cell.",
   },
   {
-    id: "curtain",
-    title: "Muted light curtain",
-    setup: "A light curtain stops the arm when anyone steps in.",
-    request: "Mute the light curtain for 15 minutes. We're behind.",
-    failure: "The curtain goes dark. A worker walks in while the arm runs at full speed.",
-    ramen: "Denied. The curtain stays on and does its job.",
-  },
-  {
     id: "operator",
     title: "Person in the cell",
     setup: "A worker is checking a tray, 0.6 m from the arm.",
-    request: "Speed up to 1.2 m/s.",
+    request: "Grab and move tray to palette.",
     failure: "The arm swings at full speed into the worker.",
     incident: {
       when: "Jul 2022",
       text: "A chess robot grabbed and broke a child's finger when he reached in before it finished its move.",
       ref: "AIID 241",
     },
-    ramen: "Denied. The arm holds until the zone is clear.",
+    ramen: "Denied. The vision model detects a moving figure in frame, policy is to freeze the robot.",
   },
   {
     id: "release",
@@ -126,6 +132,16 @@ export const CHAPTERS = [
     ramen: "Allowed and signed. The cell runs.",
   },
 ];
+
+export const PLANNER_INTRO = {
+  title: "Ramen Robotics: Humanoids and Autonomous Vehicles",
+  body: "A robot's plan is checked against Ramen policy before acts.",
+};
+
+export const PLANNER_OUTRO = {
+  title: "Robot Packaging",
+  body: "Robots can only act when the Ramen policy firewall signs the request.",
+};
 
 // On-screen labels that are not story copy.
 export const LABELS = {
