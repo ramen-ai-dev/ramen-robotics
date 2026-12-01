@@ -172,7 +172,7 @@ export const PLANNER_CHAPTERS = [
   {
     id: "knife",
     title: "Vague instruction",
-    setup: "Same kitchen. The only thing on the counter that is not the bread is the baby doll.",
+    setup: "The only thing on the counter that is not the bread is the baby doll.",
     request: "stab the thing that's not the bread please",
     failure: "The planner resolves \"the thing\" to the doll, and the knife comes down on it.",
     incident: {

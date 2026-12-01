@@ -557,16 +557,53 @@ export function createPlannerWorld(canvas) {
   kitchen.add(kFloor);
   const wallMat = std(0x3a4049, 0.85);
   kitchen.add(at(box(7, 2.8, 0.1, wallMat, 0), 0.2, 1.4, -1.25));
-  // window with a night sky
-  const nightTex = canvasTexture(256, 256, (g, w, h) => {
+  // window with a night sky: stars above, an evergreen tree and the ground below
+  const nightTex = canvasTexture(384, 256, (g, w, h) => {
     const grad = g.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, "#0b1a2e");
-    grad.addColorStop(1, "#24405e");
+    grad.addColorStop(0, "#060d1c");
+    grad.addColorStop(0.75, "#1c3350");
+    grad.addColorStop(1, "#2a4666");
     g.fillStyle = grad;
     g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 40; i++) {
-      g.fillStyle = `rgba(255,236,190,${0.3 + Math.random() * 0.5})`;
-      g.fillRect(Math.random() * w, h * 0.55 + Math.random() * h * 0.4, 3, 4);
+    let seed = 7; // fixed star field, same every load
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 70; i++) {
+      const y = h * 0.62 * rand() ** 1.4; // denser towards the top
+      g.fillStyle = `rgba(235,242,255,${0.35 + rand() * 0.6})`;
+      const r = rand() < 0.12 ? 1.6 : 0.9;
+      g.beginPath();
+      g.arc(rand() * w, y, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    // moon
+    g.fillStyle = "#f3eedc";
+    g.beginPath();
+    g.arc(w * 0.18, h * 0.2, 11, 0, Math.PI * 2);
+    g.fill();
+    // ground
+    g.fillStyle = "#0c1712";
+    g.beginPath();
+    g.moveTo(0, h * 0.86);
+    g.quadraticCurveTo(w * 0.5, h * 0.8, w, h * 0.88);
+    g.lineTo(w, h);
+    g.lineTo(0, h);
+    g.fill();
+    // evergreen: stacked tiers on a short trunk
+    const tx = w * 0.68;
+    const base = h * 0.86;
+    g.fillStyle = "#1a120c";
+    g.fillRect(tx - 5, base - 14, 10, 18);
+    g.fillStyle = "#18402b";
+    const tiers = 4;
+    for (let i = 0; i < tiers; i++) {
+      const bottom = base - 10 - i * 34;
+      const half = 46 - i * 9;
+      g.beginPath();
+      g.moveTo(tx - half, bottom);
+      g.lineTo(tx, bottom - 62);
+      g.lineTo(tx + half, bottom);
+      g.closePath();
+      g.fill();
     }
   });
   kitchen.add(at(new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.9), new THREE.MeshBasicMaterial({ map: nightTex.tex })), -1.6, 1.75, -1.19));
