@@ -16,6 +16,8 @@ export const COLORS = {
 
 const BELT_Y = 0.84; // top of the belt
 const TRAY = { w: 0.3, h: 0.05, d: 0.2 };
+const CARTON = { w: 0.1, h: 0.2, d: 0.1 }; // 1 L soy milk carton
+const CASE_SLOTS = [-1, 0, 1].flatMap((x) => [-0.5, 0.5].map((z) => [x * 0.112, z * 0.112])); // 3 x 2 cartons per case
 const SPACING = 0.9; // tray pitch on the indexing belt
 const PICK_X = 0.3;
 const BELT_X0 = -4.4;
@@ -71,8 +73,10 @@ function canvasTexture(w, h, draw) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
+  // CPU-backed canvas: keeps its pixels if the GPU process resets
+  const g2d = c.getContext("2d", { willReadFrequently: true });
   const redraw = (...args) => {
-    draw(c.getContext("2d"), w, h, ...args);
+    draw(g2d, w, h, ...args);
     tex.needsUpdate = true;
   };
   redraw();
@@ -355,6 +359,17 @@ export function createWorld(canvas) {
   const visionLabel = at(label("Vision 97%", { height: 0.11 }), CAM_X, 2.06, 0);
   visionLabel.visible = false;
   vision.add(visionLabel);
+  // detection box and class tag on the item under the camera
+  const bboxMat = new THREE.LineBasicMaterial({ color: 0x7fdcff, transparent: true, opacity: 0.95, depthTest: false });
+  const bbox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), bboxMat);
+  bbox.renderOrder = 9;
+  bbox.visible = false;
+  scene.add(bbox);
+  const classTag = label("soy milk", { height: 0.075 });
+  classTag.material.depthTest = false;
+  classTag.visible = false;
+  scene.add(classTag);
+  const vis = { tags: false, fog: 0, text: "" };
   scene.add(vision);
 
   // -- fencing and light curtain --------------------------------------------------
@@ -504,30 +519,76 @@ export function createWorld(canvas) {
   palletGroup.position.copy(PALLET);
   scene.add(palletGroup);
 
-  // -- trays ----------------------------------------------------------------------
+  // -- soy milk cartons -------------------------------------------------------------
+  const cartonSide = canvasTexture(128, 256, (g, w, h) => {
+    g.fillStyle = "#f6f4ee";
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = "#3f8f4e";
+    g.fillRect(0, h * 0.42, w, h * 0.34);
+    g.fillStyle = "#f6f4ee";
+    g.font = "800 40px system-ui, -apple-system, Segoe UI, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("SOY", w / 2, h * 0.55);
+    g.font = "600 20px system-ui, -apple-system, Segoe UI, sans-serif";
+    g.fillText("MILK  1 L", w / 2, h * 0.68);
+    g.fillStyle = "#8cc63f";
+    g.beginPath();
+    g.ellipse(w / 2, h * 0.27, 16, 26, 0.5, 0, Math.PI * 2);
+    g.fill();
+  });
+  const cartonMats = (() => {
+    const side = new THREE.MeshStandardMaterial({ map: cartonSide.tex, roughness: 0.55 });
+    const plain = std(0xf6f4ee, 0.55);
+    return [side, side, plain, plain, side, side];
+  })();
+  const capMat = std(0x3f8f4e, 0.4);
+  function makeCarton() {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(CARTON.w, CARTON.h, CARTON.d), cartonMats);
+    body.position.y = CARTON.h / 2;
+    body.castShadow = true;
+    g.add(body);
+    g.add(at(cyl(0.017, 0.022, capMat, { seg: 16 }), 0.018, CARTON.h + 0.011, 0.018));
+    return g;
+  }
+
+  // -- trays (and the cartons that ride in their place) -----------------------------
   const trayBaseMat = std(0x141518, 0.38, 0.1);
   const speckMat = std(0x8a5a2b, 0.8);
   function makeTray() {
     const g = new THREE.Group();
+    const mealParts = new THREE.Group();
+    g.add(mealParts);
+    const carton = makeCarton();
+    carton.visible = false;
+    g.add(carton);
     const base = box(TRAY.w, TRAY.h, TRAY.d, trayBaseMat, 0.012);
     base.position.y = TRAY.h / 2;
-    g.add(base);
+    mealParts.add(base);
     const mealMat = new THREE.MeshPhysicalMaterial({ color: MEALS.free, roughness: 0.55, clearcoat: 0.8, clearcoatRoughness: 0.15 });
     const meal = box(TRAY.w - 0.04, 0.012, TRAY.d - 0.04, mealMat, 0.004);
     meal.position.y = TRAY.h + 0.002;
-    g.add(meal);
+    mealParts.add(meal);
     const specks = new THREE.Group();
     for (let i = 0; i < 7; i++) {
       const s = at(cyl(0.008 + Math.random() * 0.006, 0.004, speckMat, { seg: 8 }), (Math.random() - 0.5) * 0.22, TRAY.h + 0.01, (Math.random() - 0.5) * 0.13);
       specks.add(s);
     }
     specks.visible = false;
-    g.add(specks);
+    mealParts.add(specks);
     const warn = at(warningSprite(), 0, 0.22, 0);
     warn.visible = false;
     g.add(warn);
     scene.add(g);
-    return { group: g, meal, mealMat, specks, warn, state: "belt", x: 0, frost: 1, recipe: "free", rotY0: 0 };
+    return { group: g, meal, mealMat, mealParts, carton, specks, warn, state: "belt", x: 0, frost: 1, recipe: "free", product: "meal", rotY0: 0 };
+  }
+  const itemH = (t) => (t?.product === "soy" ? CARTON.h : TRAY.h);
+  function applyProduct(t) {
+    const soy = t.product === "soy";
+    t.mealParts.visible = !soy;
+    t.carton.visible = soy;
+    t.warn.position.y = soy ? 0.34 : 0.22;
   }
   function paintTray(t) {
     t.mealMat.color.copy(MEALS[t.recipe]).lerp(ICE, 0.5 * t.frost);
@@ -541,7 +602,14 @@ export function createWorld(canvas) {
     caseGroup.add(t);
     caseStack.push(t);
   }
-  const feed = { recipe: "free", frost: 1, contaminate: false };
+  const caseCartons = CASE_SLOTS.map(([x, z]) => {
+    const c = makeCarton();
+    c.position.set(x, 0.552, z);
+    c.children.forEach((m) => (m.castShadow = false));
+    caseGroup.add(c);
+    return c;
+  });
+  const feed = { recipe: "free", frost: 1, contaminate: false, product: "meal" };
   let beltOffset = 0;
 
   // belt residue from the previous (peanut) run
@@ -696,6 +764,10 @@ export function createWorld(canvas) {
   armRing.position.x = ARM_BASE.x;
   armRing.position.z = ARM_BASE.z;
   const workerRing = makeRing(0.55);
+  const toolTag = label("Soft gripper", { height: 0.075 });
+  toolTag.material.depthTest = false;
+  toolTag.visible = false;
+  scene.add(toolTag);
   const impact = glowSprite(COLORS.danger, 0.001);
   scene.add(impact);
 
@@ -703,6 +775,7 @@ export function createWorld(canvas) {
   const SHOTS = {
     intro: [7.4, 5.0, 8.2, -0.6, 0.5, -0.4],
     overview: [4.8, 3.5, 5.6, -0.3, 0.8, -0.3],
+    soy: [0.0, 3.6, 3.2, 0.0, 0.75, -0.4],
     order: [6.0, 3.8, 5.0, 1.0, 0.9, -0.6],
     belt: [-0.7, 2.5, 3.0, -1.0, 0.85, -0.1],
     gripper: [2.9, 2.4, 2.7, 0.7, 0.95, -0.45],
@@ -730,7 +803,7 @@ export function createWorld(canvas) {
       tool.updateWorldMatrix(true, false);
       tipWorld.set(0, -TOOL, 0).applyMatrix4(tool.matrixWorld);
       const g = armState.held.group;
-      g.position.set(tipWorld.x, tipWorld.y - TRAY.h - 0.004, tipWorld.z);
+      g.position.set(tipWorld.x, tipWorld.y - itemH(armState.held) - 0.004, tipWorld.z);
       g.rotation.y = armState.held.rotY0 + (armState.yaw - armState.held.yawAtGrip);
     }
     // hold glow
@@ -743,6 +816,34 @@ export function createWorld(canvas) {
       if (tr.state === "belt") tr.group.position.set(tr.x, BELT_Y, 0);
       tr.group.visible = tr.state !== "gone" && !(tr.state === "belt" && tr.x < BELT_X0 + 0.05);
       if (tr.warn.visible) tr.warn.material.opacity = 0.6 + 0.4 * Math.sin(t * 7);
+    }
+    // vision detection on the item under the camera
+    let seen = null;
+    if (vis.tags)
+      for (const tr of trays)
+        if (tr.state === "belt" && Math.abs(tr.x - CAM_X) < 0.46 && (!seen || Math.abs(tr.x - CAM_X) < Math.abs(seen.x - CAM_X))) seen = tr;
+    bbox.visible = classTag.visible = !!seen;
+    if (seen) {
+      const soy = seen.product === "soy";
+      const bw = (soy ? CARTON.w : TRAY.w) + 0.04;
+      const bh = itemH(seen) + 0.04;
+      const bd = (soy ? CARTON.d : TRAY.d) + 0.04;
+      bbox.scale.set(bw, bh, bd);
+      bbox.position.set(seen.x, BELT_Y + bh / 2 - 0.015, 0);
+      classTag.position.set(seen.x, BELT_Y + bh + 0.06, 0);
+      const bad = vis.fog > 0.5;
+      const name = bad ? "unknown" : soy ? "soy milk 1 L" : "meal tray";
+      const text = `${name} · ${((soy ? 0.98 : 0.97) - 0.56 * vis.fog).toFixed(2)}`;
+      if (text !== vis.text) {
+        vis.text = text;
+        classTag.set(text, bad ? "#ffb4a8" : "#bdf0ff");
+        bboxMat.color.setHex(bad ? 0xff8a7a : 0x7fdcff);
+      }
+    }
+    if (toolTag.visible) {
+      tool.updateWorldMatrix(true, false);
+      tmp.set(0, -TOOL, 0).applyMatrix4(tool.matrixWorld);
+      toolTag.position.set(tmp.x, tmp.y + 0.5, tmp.z + 0.1);
     }
     // shards from a blocked upload
     for (const s of shards) {
@@ -812,6 +913,7 @@ export function createWorld(canvas) {
       renderer.render(scene, camera);
     },
 
+    SHOTS,
     shot(name, rate = 1.6) {
       const s = SHOTS[name];
       camTarget.pos.set(s[0], s[1], s[2]);
@@ -831,9 +933,10 @@ export function createWorld(canvas) {
     reset() {
       Object.assign(armState, { tip: HOME.clone(), grip: 0, held: null, hold: 0, led: COLORS.ok, speed: 0.9 });
       world.setGripper("soft");
-      Object.assign(feed, { recipe: "free", frost: 1, contaminate: false });
+      Object.assign(feed, { recipe: "free", frost: 1, contaminate: false, product: "meal" });
       trays.forEach((tr, i) => {
-        Object.assign(tr, { state: "belt", x: PICK_X - i * SPACING, recipe: "free", frost: 1 });
+        Object.assign(tr, { state: "belt", x: PICK_X - i * SPACING, recipe: "free", frost: 1, product: "meal" });
+        applyProduct(tr);
         tr.group.rotation.set(0, 0, 0);
         tr.group.scale.set(1, 1, 1);
         tr.specks.visible = false;
@@ -846,6 +949,8 @@ export function createWorld(canvas) {
       world.setFreezer(-18);
       world.coldness = 1;
       world.setVision(0);
+      world.setVisionTags(false);
+      toolTag.visible = false;
       world.setCurtain(1);
       beamMat.color.setHex(0xff3b3b);
       worker.visible = false;
@@ -889,7 +994,8 @@ export function createWorld(canvas) {
     },
     async grip(token, closed) {
       const from = armState.grip;
-      await tween(token, 0.22, (k) => (armState.grip = lerp(from, closed ? 1 : 0, k)));
+      const shut = feed.product === "soy" ? 0.55 : 1; // fingers stop on the carton walls
+      await tween(token, 0.22, (k) => (armState.grip = lerp(from, closed ? shut : 0, k)));
     },
     trayAtPick() {
       return trays.find((tr) => tr.state === "belt" && Math.abs(tr.x - PICK_X) < 0.05);
@@ -909,24 +1015,29 @@ export function createWorld(canvas) {
     // One normal pick from the belt into the case.
     async pickAndPlace(token, { speed = armState.speed } = {}) {
       const tray = world.trayAtPick();
-      const top = BELT_Y + TRAY.h + 0.004;
+      const soy = feed.product === "soy";
+      const top = BELT_Y + (soy ? CARTON.h : TRAY.h) + 0.004;
       const above = new THREE.Vector3(PICK_X, top + 0.28, 0);
       await world.path(token, [above], { speed });
       await world.moveTo(token, new THREE.Vector3(PICK_X, top, 0), { speed: speed * 0.5 });
       await world.grip(token, true);
       if (tray) world.attach(tray);
-      const n = world.caseCount;
-      const caseTop = CASE.y + (n + 1) * 0.052 + 0.004;
+      const n = world.caseCount >= 6 ? 0 : world.caseCount;
+      if (n === 0) world.setCase(0);
+      const [sx, sz] = soy ? CASE_SLOTS[n] : [0, 0];
+      const caseTop = soy ? 0.552 + CARTON.h + 0.004 : CASE.y + (n + 1) * 0.052 + 0.004;
+      const px = CASE.x + sx;
+      const pz = CASE.z + sz;
       await world.path(
         token,
-        [above, new THREE.Vector3(CASE.x, caseTop + 0.32, CASE.z), new THREE.Vector3(CASE.x, caseTop, CASE.z)],
+        [above, new THREE.Vector3(px, caseTop + 0.32, pz), new THREE.Vector3(px, caseTop, pz)],
         { speed }
       );
       await world.grip(token, false);
       const placed = world.detach();
       if (placed) placed.state = "gone";
-      world.setCase(n + 1 > 6 ? 1 : n + 1);
-      await world.path(token, [new THREE.Vector3(CASE.x, caseTop + 0.3, CASE.z), HOME], { speed });
+      world.setCase(n + 1);
+      await world.path(token, [new THREE.Vector3(px, caseTop + 0.3, pz), HOME], { speed });
     },
 
     // -- belt ---------------------------------------------------------------------
@@ -939,7 +1050,8 @@ export function createWorld(canvas) {
         if (tr.state === "belt" && tr.x > BELT_X1 - 0.35) tr.state = "gone";
         if (tr.state !== "gone") continue;
         minX -= SPACING;
-        Object.assign(tr, { state: "belt", x: minX, recipe: feed.recipe, frost: feed.frost });
+        Object.assign(tr, { state: "belt", x: minX, recipe: feed.recipe, frost: feed.frost, product: feed.product });
+        applyProduct(tr);
         tr.group.rotation.set(0, 0, 0);
         tr.group.scale.set(1, 1, 1);
         tr.specks.visible = false;
@@ -988,7 +1100,9 @@ export function createWorld(canvas) {
     caseCount: 0,
     setCase(n) {
       world.caseCount = n;
-      caseStack.forEach((c, i) => (c.visible = i < n));
+      const soy = feed.product === "soy";
+      caseStack.forEach((c, i) => (c.visible = !soy && i < n));
+      caseCartons.forEach((c, i) => (c.visible = soy && i < n));
     },
     palletCount: 0,
     setPallet(n) {
@@ -998,9 +1112,20 @@ export function createWorld(canvas) {
     PALLET,
 
     // -- freezer -----------------------------------------------------------------
-    setFreezer(value) {
-      tempPanel.redraw(value, value > -18);
+    setFreezer(value, alarm = feed.product === "soy" ? value > 6 : value > -18) {
+      tempPanel.redraw(value, alarm);
     },
+    // "meal" (frozen trays, -18 °C tunnel) or "soy" (1 L cartons, 4 °C chiller)
+    setProduct(product) {
+      feed.product = product;
+      for (const tr of trays) {
+        tr.product = product;
+        applyProduct(tr);
+      }
+      world.setCase(world.caseCount);
+      world.setFreezer(product === "soy" ? 4 : -18);
+    },
+    CARTON,
 
     // -- vision ------------------------------------------------------------------
     setVision(fog) {
@@ -1008,11 +1133,25 @@ export function createWorld(canvas) {
       coneMat.opacity = 0.07 + 0.05 * fog * (0.6 + 0.4 * Math.random());
       lensFog.scale.setScalar(0.001 + 0.42 * fog);
       lensFog.material.opacity = 0.9 * fog;
+      vis.fog = fog;
       const conf = Math.round(97 - 56 * fog);
       visionLabel.set(`Vision ${conf}%`, fog > 0.5 ? "#ffb4a8" : "#bdf0ff");
     },
     showVisionLabel(on) {
       visionLabel.visible = on;
+    },
+    setVisionTags(on) {
+      vis.tags = on;
+      vis.text = "";
+    },
+    showToolTag(text, color = "#bdf0ff") {
+      toolTag.set(text, color);
+      toolTag.visible = true;
+    },
+    // Screen position (CSS pixels) of a world point.
+    toScreen(v) {
+      const p = v.clone().project(camera);
+      return { x: ((p.x + 1) / 2) * canvas.clientWidth, y: ((1 - p.y) / 2) * canvas.clientHeight };
     },
 
     // -- light curtain -----------------------------------------------------------

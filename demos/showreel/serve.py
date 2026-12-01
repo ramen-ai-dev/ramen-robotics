@@ -1,33 +1,47 @@
-"""Serve the showreel on 127.0.0.1 and optionally open it in a browser.
+"""Serve the showreel on 127.0.0.1 and make its ramen ai calls.
 
-    python demos/showreel/serve.py --open
-    python demos/showreel/serve.py --port 0 --open      # any free port
+    .venv/bin/python demos/showreel/serve.py --open          # live calls with RAMEN_API_KEY
+    .venv/bin/python demos/showreel/serve.py --trial --open  # live calls on the keyless trial
+    .venv/bin/python demos/showreel/serve.py --record        # refresh recorded.json, then exit
+    python3 demos/showreel/serve.py --offline --open         # recorded responses only
 
-The page is static HTML, CSS and JavaScript. On first launch this script downloads three.js
-0.187.0 (MIT) from jsDelivr into vendor/ (git-ignored) and checks every file against a
-pinned SHA-256, so later runs work offline. The page is served over HTTP only because
-browsers refuse ES module imports from file://.
-URL options: ?chapter=N jumps to a chapter (0 intro, 1-9, 10 end), ?auto starts autoplay.
+Each chapter sends one real governed tool call (payloads.json) through POST /api/evaluate.
+The API key stays in this process. When a live call fails, or there is no key, the page
+shows the recorded response for that chapter (recorded.json, real responses saved with
+--record) and labels it "recorded".
+
+On first launch this script downloads three.js 0.187.0 (MIT) from jsDelivr into vendor/
+(git-ignored) and checks every file against a pinned SHA-256.
+URL options: ?chapter=N jumps to a chapter, ?auto starts autoplay, ?recorded skips live calls.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import functools
 import hashlib
 import http.server
+import json
 import sys
 import urllib.request
 import webbrowser
 from pathlib import Path
+from typing import Any, ClassVar
 
 ROOT = Path(__file__).resolve().parent
 THREE_VERSION = "0.187.0"
 CDN = f"https://cdn.jsdelivr.net/npm/three@{THREE_VERSION}/"
 VENDOR: dict[str, tuple[str, str]] = {
     # local path under vendor/three: (package path, sha256)
-    "three.module.js": ("build/three.module.js", "104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341"),
-    "three.core.js": ("build/three.core.js", "613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578"),
+    "three.module.js": (
+        "build/three.module.js",
+        "104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341",
+    ),
+    "three.core.js": (
+        "build/three.core.js",
+        "613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578",
+    ),
     "addons/RoomEnvironment.js": (
         "examples/jsm/environments/RoomEnvironment.js",
         "55f466192cc84298755a424c5e040345006b2ee1455589b3b54126c2ea4123f4",
@@ -60,32 +74,102 @@ def ensure_vendor() -> None:
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
-    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}
+    extensions_map: ClassVar[dict[str, str]] = {
+        **http.server.SimpleHTTPRequestHandler.extensions_map,
+        ".js": "text/javascript",
+    }
+    evaluator: ClassVar[Any] = None  # live.Evaluator when live calls are on
+    status: ClassVar[dict[str, object]] = {"live": False, "mode": "offline"}
 
     def end_headers(self) -> None:
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
-    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+    def _json(self, code: int, body: object) -> None:
+        data = json.dumps(body).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self) -> None:
+        if self.path.split("?")[0] == "/api/status":
+            self._json(200, self.status)
+        else:
+            super().do_GET()
+
+    def do_POST(self) -> None:
+        if self.path != "/api/evaluate":
+            self._json(404, {"ok": False, "error": "not found"})
+            return
+        try:
+            length = min(int(self.headers.get("Content-Length") or 0), 4096)
+            name = json.loads(self.rfile.read(length) or b"{}").get("id")
+        except (ValueError, AttributeError):
+            self._json(400, {"ok": False, "error": "bad request"})
+            return
+        if self.evaluator is None:
+            self._json(503, {"ok": False, "error": "live calls are off"})
+            return
+        try:
+            self._json(200, {"ok": True, "result": self.evaluator.evaluate(name)})
+        except KeyError:
+            self._json(404, {"ok": False, "error": "unknown chapter"})
+        except Exception as error:
+            self._json(502, {"ok": False, "error": str(error)})
+
+    def log_message(self, format: str, *args: object) -> None:
         pass
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--port", type=int, default=8770)
     parser.add_argument("--open", action="store_true", help="open the showreel in the default browser")
+    parser.add_argument(
+        "--trial", action="store_true", help="with no RAMEN_API_KEY, use the keyless public trial"
+    )
+    parser.add_argument("--offline", action="store_true", help="no live calls; show recorded responses")
+    parser.add_argument(
+        "--record", action="store_true", help="call ramen ai for every chapter, save recorded.json, exit"
+    )
     args = parser.parse_args()
 
+    if not args.offline:
+        try:
+            import live  # needs the repository environment
+        except ImportError as error:
+            if args.record:
+                sys.exit(f"--record needs the repository environment (.venv): {error}")
+            print(f"live calls off ({error}); run with .venv/bin/python for live calls")
+        else:
+            live.check_payloads()
+            evaluator = live.Evaluator(trial=args.trial)
+            if args.record:
+                if not evaluator.live:
+                    sys.exit("--record needs RAMEN_API_KEY (shell or .env) or --trial")
+                evaluator.record(ROOT / "recorded.json")
+                return
+            if evaluator.live:
+                Handler.evaluator = evaluator
+                Handler.status = {"live": True, "mode": evaluator.mode}
+            print(
+                f"ramen ai: {evaluator.mode} mode" + ("" if evaluator.live else " (recorded responses only)")
+            )
+
     ensure_vendor()
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), functools.partial(Handler, directory=str(ROOT)))
+    server = http.server.ThreadingHTTPServer(
+        ("127.0.0.1", args.port), functools.partial(Handler, directory=str(ROOT))
+    )
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"ramen robotics showreel: {url}  (Ctrl+C to stop)")
     if args.open:
         webbrowser.open(url)
-    try:
+    with contextlib.suppress(KeyboardInterrupt):
         server.serve_forever()
-    except KeyboardInterrupt:
-        pass
 
 
 if __name__ == "__main__":

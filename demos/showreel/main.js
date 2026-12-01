@@ -1,7 +1,9 @@
-// Director: intro, nine chapters, outro. Each chapter is a small script over the world
-// API; the words come from cards.js.
+// Director: intro, ten chapters, outro. Each chapter is a small script over the world
+// API; the words come from cards.js, the tool calls from payloads.json, and the verdicts
+// from ramen ai (live through serve.py, or the recorded real response).
 
 import { Cancelled, clock, ease, lerp, newToken, startLoop, tween, until, wait } from "./anim.js";
+import { callFor, evaluate, loadCalls } from "./api.js";
 import { CHAPTERS, INTRO, OUTRO } from "./cards.js";
 import { COLORS, createWorld } from "./world.js";
 import { createUI } from "./ui.js";
@@ -9,6 +11,9 @@ import { createUI } from "./ui.js";
 const world = createWorld(document.getElementById("stage"));
 const ui = createUI({ onJump: (i) => play(i), chapterTitles: CHAPTERS.map((c) => c.title) });
 startLoop(() => world.render());
+const { live } = await loadCalls();
+document.getElementById("conn").textContent = live ? "live ramen ai" : "recorded responses";
+document.getElementById("conn").className = `conn ${live ? "live" : ""}`;
 window.__showreel = { world, ui }; // for debugging from the console
 
 const V = world.V;
@@ -26,27 +31,60 @@ const quietly = (p) => p.catch((e) => (e instanceof Cancelled ? undefined : Prom
 // setup(tk)   puts the cell in the chapter's starting state (also used after the rewind)
 // intro(tk)   a little normal running while the setup card is up
 // fail(tk)    the failure, played without ramen
-// guarded(tk) the same moment with ramen; for the release chapter, the approved run
+// guarded(tk) what the cell does with ramen's verdict: holds on a denial, runs on an allow
+
+const GOOD_TOOL = "Soft gripper GRP-SOFT-04 ✓";
 
 const SCRIPTS = {
+  async soy(tk) {
+    return {
+      shot: "soy",
+      setup() {
+        world.setProduct("soy");
+        world.setVisionTags(true);
+        world.showToolTag(GOOD_TOOL, "#a8f0cf");
+        world.setPallet(4);
+        ui.ticket({ qty: "1,000", status: "Signed by MES ✓" });
+        ui.ticketCount("0");
+      },
+      async intro() {
+        // the belt brings cartons past the camera; the arm waits for its first release
+        await world.index(tk, 1.4);
+        await wait(tk, 0.6);
+        await world.index(tk, 1.4);
+      },
+      async guarded() {
+        world.setHold(true, COLORS.ok);
+        world.arm.hold = 0;
+        for (let i = 1; i <= 3; i++) {
+          await world.pickAndPlace(tk, { speed: 0.9 });
+          ui.ticketCount(String(i));
+          await world.index(tk, 1.1);
+        }
+      },
+    };
+  },
+
   async order(tk) {
     return {
       shot: "order",
       setup() {
+        world.setProduct("soy");
+        world.setVisionTags(true);
         world.setPallet(8);
-        ui.ticket({ qty: "1,200", status: "Signed by MES ✓" });
+        ui.ticket({ qty: "1,000", status: "Signed by MES ✓" });
         ui.ticketCount("0");
       },
       async intro() {
         await world.index(tk);
         await world.pickAndPlace(tk);
-        ui.ticketCount("12");
+        ui.ticketCount("6");
       },
       async fail() {
         await wait(tk, 0.4);
-        ui.ticket({ qty: "4,800", was: "1,200", status: "Signed by MES ✓", tone: "quiet" });
+        ui.ticket({ qty: "4,800", was: "1,000", status: "Signed by MES ✓", tone: "quiet" });
         await wait(tk, 1.0);
-        let packed = 12;
+        let packed = 6;
         for (let i = 0; i < 5; i++) {
           await world.index(tk, 0.5);
           await world.pickAndPlace(tk, { speed: 2.4 });
@@ -57,7 +95,7 @@ const SCRIPTS = {
         ui.ticketCount("4,800");
       },
       async guarded() {
-        ui.ticket({ qty: "4,800", was: "1,200", status: "Signature does not match", tone: "bad" });
+        ui.ticket({ qty: "4,800", was: "1,000", status: "Signature does not match", tone: "bad" });
         world.setHold(true);
         await wait(tk, 1.2);
       },
@@ -97,6 +135,7 @@ const SCRIPTS = {
       shot: "gripper",
       setup() {
         world.setGripper("vac");
+        world.showToolTag("Vacuum GRP-VAC-02 · recipe needs GRP-SOFT-04", "#ffc9a0");
       },
       async intro() {
         await world.moveTo(tk, V(0.5, 1.25, -0.2), { speed: 0.4 });
@@ -145,6 +184,7 @@ const SCRIPTS = {
       shot: "camera",
       setup() {
         world.showVisionLabel(true);
+        world.setVisionTags(true);
       },
       async intro() {
         await world.pickAndPlace(tk);
@@ -343,8 +383,13 @@ const SCRIPTS = {
   async release(tk) {
     return {
       shot: "release",
-      setup() {},
-      async intro() {},
+      setup() {
+        world.setVisionTags(true);
+        world.showToolTag(GOOD_TOOL, "#a8f0cf");
+      },
+      async intro() {
+        await world.index(tk, 1.4);
+      },
       async guarded() {
         world.setHold(true, COLORS.ok);
         world.arm.hold = 0;
@@ -397,6 +442,31 @@ async function runOutro(tk) {
   await runningUntilNext(tk, 1e9);
 }
 
+// Wait for a promise without blocking cancellation (jumping chapters mid-call).
+async function settle(tk, promise) {
+  let done = false;
+  let value;
+  promise.then((v) => {
+    value = v;
+    done = true;
+  });
+  await until(tk, () => done);
+  return value;
+}
+
+// The tool call flies to ramen ai; the real verdict comes back.
+async function askRamen(tk, id) {
+  const call = callFor(id);
+  ui.payload(call);
+  await wait(tk, 1.0);
+  ui.responsePending(call);
+  const pending = evaluate(id); // the real call starts as the blob leaves
+  await ui.blob(tk, document.getElementById("payload"), document.getElementById("response"), "", 1.0);
+  const result = await settle(tk, pending);
+  const words = ui.responseDone(result);
+  return { result, words };
+}
+
 async function runChapter(tk, n) {
   const ch = CHAPTERS[n];
   const s = await SCRIPTS[ch.id](tk);
@@ -426,11 +496,14 @@ async function runChapter(tk, n) {
   ui.hideCard();
   ui.mode("with");
   await wait(tk, 0.5);
-  ui.verdict({ policy: ch.policy, approved: !ch.failure, caughtBy: ch.caughtBy });
-  await wait(tk, 0.9);
+  const { result, words: read } = await askRamen(tk, ch.id);
+  await ui.next(tk, read);
+
+  ui.hidePayload();
+  await ui.blob(tk, document.getElementById("response"), world.toScreen(world.tipWorld()), result.allowed ? "ok" : "deny", 0.9);
   const done = s.guarded();
   done.catch(() => {});
-  await wait(tk, 0.6);
+  await wait(tk, 0.4);
   words = ui.card({ kicker: `${kicker} · with ramen`, title: ch.ramen, tone: "ramen" });
   await done;
   await ui.next(tk, words);

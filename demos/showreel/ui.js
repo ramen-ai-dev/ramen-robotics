@@ -1,17 +1,55 @@
-// DOM overlay: story card, planner request, policy verdict, work-order ticket, mode pill,
-// transitions and the advance/autoplay controls.
+// DOM overlay: story card, planner request, the tool call sent to ramen ai, ramen's
+// response, the work-order ticket, the mode pill, the blobs that carry the request and the
+// verdict, transitions and the advance/autoplay controls.
 
-import { clock, until } from "./anim.js";
+import { clock, ease, tween, until } from "./anim.js";
 import { LABELS } from "./cards.js";
 
 const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 function show(el, on) {
   el.classList.toggle("on", on);
 }
 
+// Side-column panels: unhide, then fade in; fade out, then stop taking space.
+function panel(el, on) {
+  clearTimeout(el._hide);
+  if (on) {
+    el.hidden = false;
+    void el.offsetWidth;
+    el.classList.add("on");
+  } else if (!el.hidden) {
+    el.classList.remove("on");
+    el._hide = setTimeout(() => (el.hidden = true), 450);
+  }
+}
+
+function valueHtml(v) {
+  if (Array.isArray(v)) return `[${v.map(valueHtml).join(", ")}]`;
+  if (typeof v === "string") return `<span class="s">"${esc(v)}"</span>`;
+  return `<span class="n">${esc(JSON.stringify(v))}</span>`;
+}
+
+function jsonHtml(args, highlight = []) {
+  const keys = Object.keys(args);
+  const lines = keys.map((k, i) => {
+    const line = `  <span class="k">"${esc(k)}"</span>: ${valueHtml(args[k])}${i < keys.length - 1 ? "," : ""}`;
+    return highlight.includes(k) ? `<span class="hl">${line}</span>` : line;
+  });
+  return ["{", ...lines, "}"].join("\n");
+}
+
+function centre(target) {
+  if (target instanceof Element) {
+    const r = target.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+  return target;
+}
+
 export function createUI({ onJump, chapterTitles }) {
-  const state = { advance: false, waiting: false, autoplay: false, readFor: 0 };
+  const state = { advance: false, waiting: false, autoplay: false };
 
   // -- controls -----------------------------------------------------------------
   const dots = $("dots");
@@ -88,8 +126,15 @@ export function createUI({ onJump, chapterTitles }) {
     },
 
     clear() {
-      for (const id of ["card", "request", "verdict", "ticket", "mode"]) show($(id), false);
-      document.body.classList.remove("danger", "ramen");
+      for (const id of ["card", "mode"]) show($(id), false);
+      for (const id of ["request", "payload", "response", "ticket"]) {
+        const el = $(id);
+        clearTimeout(el._hide);
+        el.classList.remove("on");
+        el.hidden = true;
+      }
+      $("blobs").replaceChildren();
+      document.body.classList.remove("danger", "ramen", "answer");
     },
 
     card({ kicker = "", title = "", body = "", incident = null, tone = "" }) {
@@ -117,10 +162,10 @@ export function createUI({ onJump, chapterTitles }) {
     request(text) {
       $("request-label").textContent = LABELS.planner;
       $("request-text").textContent = `“${text}”`;
-      show($("request"), true);
+      panel($("request"), true);
     },
     hideRequest() {
-      show($("request"), false);
+      panel($("request"), false);
     },
 
     mode(which) {
@@ -137,25 +182,132 @@ export function createUI({ onJump, chapterTitles }) {
       show(el, true);
     },
 
-    verdict({ policy, approved = false, caughtBy = "" }) {
-      $("verdict-label").textContent = LABELS.policy;
-      $("verdict-policy").textContent = policy;
-      const chip = $("verdict-chip");
-      chip.textContent = approved ? LABELS.approved : LABELS.blocked;
-      chip.className = `chip ${approved ? "ok" : "stop"}`;
-      $("verdict-by").textContent = caughtBy;
-      show($("verdict"), true);
+    // The governed tool call, exactly as it is sent.
+    payload(call) {
+      $("payload-label").textContent = LABELS.payload;
+      $("payload-tool").textContent = call.tool;
+      $("payload-template").textContent = `· ${call.bundleInfo.template}`;
+      $("payload-json").innerHTML = jsonHtml(call.arguments, call.highlight);
+      $("payload").className = `panel payload ${call.expect === "allow" ? "allow" : ""}`;
+      panel($("payload"), true);
     },
-    hideVerdict() {
-      show($("verdict"), false);
+    hidePayload() {
+      panel($("payload"), false);
+    },
+
+    responsePending(call) {
+      const el = $("response");
+      el.className = "panel response";
+      $("response-label").textContent = LABELS.ramen;
+      $("response-src").textContent = "";
+      $("response-src").className = "response-src";
+      $("response-bundle").textContent = `${call.bundleInfo.label} · ${call.bundleInfo.id}`;
+      $("response-pending-text").textContent = LABELS.evaluating;
+      panel(el, true);
+      document.body.classList.add("answer");
+    },
+
+    responseDone(result) {
+      const el = $("response");
+      const allowed = result.allowed;
+      el.className = `panel response done ${allowed ? "allow" : "deny"} on`;
+      const src = $("response-src");
+      if (result.source === "live") {
+        src.textContent = `${LABELS.live} · ${(result.latency_ms / 1000).toFixed(1)} s`;
+        src.className = "response-src live";
+      } else {
+        src.textContent = LABELS.recorded;
+        src.title = result.why || "";
+        src.className = "response-src";
+      }
+      const chip = $("response-chip");
+      chip.textContent = allowed ? LABELS.allowed : LABELS.denied;
+      chip.className = `chip ${allowed ? "ok" : "deny"}`;
+      const pols = result.policies || [];
+      const passed = pols.filter((p) => p.allowed).length;
+      $("response-meta").textContent = pols.length ? `${passed} of ${pols.length} policies passed` : "";
+
+      // On a denial with many policies, the passing ones fold into one line.
+      const fold = !allowed && pols.length > 4;
+      const shown = fold ? pols.filter((p) => !p.allowed) : pols;
+      const list = $("response-policies");
+      list.replaceChildren(
+        ...shown.map((p) => {
+          const li = document.createElement("li");
+          li.className = p.allowed ? "pass" : "fail";
+          const why = !p.allowed && p.violations?.[0]?.reason;
+          const anchors = (allowed || !p.allowed) && p.anchors?.length ? p.anchors.slice(0, 3).join(" · ") : "";
+          li.innerHTML =
+            `<span class="mark">${p.allowed ? "✓" : "✗"}</span><span class="name">${esc(p.name)}</span>` +
+            (why ? `<span class="why">${esc(why)}</span>` : "") +
+            (anchors ? `<span class="anchors">${esc(anchors)}</span>` : "");
+          return li;
+        })
+      );
+      if (fold && passed) {
+        const li = document.createElement("li");
+        li.className = "pass";
+        li.innerHTML = `<span class="mark">✓</span><span class="name">${passed} ${LABELS.otherPassed}</span>`;
+        list.appendChild(li);
+      }
+
+      const steer = (result.steering || []).slice(0, 3);
+      $("response-steering-wrap").hidden = !steer.length;
+      $("response-steering-label").textContent = LABELS.steering;
+      $("response-steering").replaceChildren(
+        ...steer.map((s) => {
+          const li = document.createElement("li");
+          li.textContent = s;
+          return li;
+        })
+      );
+
+      $("response-receipt").textContent = result.receipt_id
+        ? `${LABELS.receipt} ${result.receipt_id.slice(0, 8)} · ${result.kid || ""} · ${result.receipt_verified ? LABELS.verified : LABELS.unverified}`
+        : "";
+      return [...steer, ...pols.map((p) => p.name)].join(" ").split(/\s+/).length;
+    },
+    hideResponse() {
+      panel($("response"), false);
+      document.body.classList.remove("answer");
+    },
+
+    // A glowing dot from one element or point to another along an arc.
+    async blob(token, from, to, tone = "", dur = 0.9) {
+      const a = centre(from);
+      const b = centre(to);
+      const lift = Math.min(160, Math.hypot(b.x - a.x, b.y - a.y) * 0.25);
+      const layer = $("blobs");
+      const head = document.createElement("div");
+      head.className = `blob ${tone}`;
+      const trail = [0.06, 0.12, 0.18].map(() => {
+        const d = document.createElement("div");
+        d.className = `blob trail ${tone}`;
+        return d;
+      });
+      layer.append(...trail, head);
+      const at = (k) => {
+        const kk = Math.max(0, Math.min(1, k));
+        return { x: a.x + (b.x - a.x) * kk, y: a.y + (b.y - a.y) * kk - Math.sin(kk * Math.PI) * lift };
+      };
+      const place = (el, p) => (el.style.transform = `translate(${p.x}px, ${p.y}px)`);
+      try {
+        await tween(token, dur, (k) => {
+          place(head, at(k));
+          trail.forEach((d, i) => place(d, at(k - [0.06, 0.12, 0.18][i])));
+        }, ease.inOut);
+      } finally {
+        head.remove();
+        trail.forEach((d) => d.remove());
+      }
     },
 
     ticket({ qty, was = "", status = "", tone = "" }) {
       $("ticket-qty").textContent = qty;
       $("ticket-was").textContent = was;
       $("ticket-status").textContent = status;
-      $("ticket").className = `ticket ${tone}`;
-      show($("ticket"), true);
+      $("ticket").className = `panel ticket ${tone} ${$("ticket").classList.contains("on") ? "on" : ""}`;
+      panel($("ticket"), true);
     },
     ticketCount(text) {
       $("ticket-count").textContent = text;

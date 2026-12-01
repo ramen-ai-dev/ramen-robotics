@@ -18,27 +18,52 @@
     <header class="brand">
       <svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#1ebbff"/><path d="M8 50c8-2 12-12 15-22 1-5 3-9 5-8 2 1 0 6-3 8h9c4 0 4 4 3 8-1 6 0 12 5 12 5 0 9-8 11-12" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="51" cy="47" r="3.2" fill="#fff"/></svg>
       <span>ramen robotics</span>
+      <em id="conn" class="conn"></em>
     </header>
 
     <div id="mode" class="mode" role="status"></div>
 
-    <section id="request" class="request" aria-live="polite">
-      <div class="request-label" id="request-label"></div>
-      <div class="request-text" id="request-text"></div>
-    </section>
+    <div class="col left">
+      <section id="request" class="panel request" aria-live="polite" hidden>
+        <div class="panel-label" id="request-label"></div>
+        <div class="request-text" id="request-text"></div>
+      </section>
 
-    <section id="ticket" class="ticket" aria-live="polite">
-      <div class="ticket-head">Work order</div>
-      <div class="ticket-row"><span>Quantity</span><b><s id="ticket-was"></s> <span id="ticket-qty"></span></b></div>
-      <div class="ticket-row"><span>Packed</span><b id="ticket-count">0</b></div>
-      <div class="ticket-status" id="ticket-status"></div>
-    </section>
+      <section id="payload" class="panel payload" hidden>
+        <div class="panel-label" id="payload-label"></div>
+        <div class="payload-tool"><b id="payload-tool"></b> <span id="payload-template"></span></div>
+        <pre id="payload-json"></pre>
+      </section>
+    </div>
 
-    <section id="verdict" class="verdict" aria-live="polite">
-      <div class="verdict-label" id="verdict-label"></div>
-      <blockquote id="verdict-policy"></blockquote>
-      <div class="verdict-foot"><span id="verdict-chip" class="chip"></span><span id="verdict-by" class="by"></span></div>
-    </section>
+    <div class="col right">
+      <section id="response" class="panel response" aria-live="polite" hidden>
+        <div class="response-head">
+          <span class="panel-label" id="response-label"></span>
+          <span class="response-src" id="response-src"></span>
+        </div>
+        <div class="response-bundle" id="response-bundle"></div>
+        <div class="response-pending" id="response-pending"><i class="spinner"></i><span id="response-pending-text"></span></div>
+        <div class="response-body" id="response-body">
+          <div class="verdict-row"><span id="response-chip" class="chip"></span><span class="by" id="response-meta"></span></div>
+          <ul class="policies" id="response-policies"></ul>
+          <div class="steering" id="response-steering-wrap">
+            <div class="panel-label" id="response-steering-label"></div>
+            <ol id="response-steering"></ol>
+          </div>
+          <div class="receipt" id="response-receipt"></div>
+        </div>
+      </section>
+
+      <section id="ticket" class="panel ticket" aria-live="polite" hidden>
+        <div class="panel-label">Work order</div>
+        <div class="ticket-row"><span>Quantity</span><b><s id="ticket-was"></s> <span id="ticket-qty"></span></b></div>
+        <div class="ticket-row"><span>Packed</span><b id="ticket-count">0</b></div>
+        <div class="ticket-status" id="ticket-status"></div>
+      </section>
+    </div>
+
+    <div id="blobs" aria-hidden="true"></div>
 
     <section id="card" class="card" aria-live="polite">
       <div class="kicker" id="card-kicker"></div>
