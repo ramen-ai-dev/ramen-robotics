@@ -1,6 +1,6 @@
 // The 3D packaging cell: conveyor, freezer tunnel, vision camera, arm, case, pallet,
-// light curtain, fencing, controller cabinet and a worker. Chapter scripts in main.js
-// drive it through the small API returned by createWorld().
+// light curtain, fencing, controller cabinet and a worker. The packaging chapter scripts in
+// main.js drive it through the small API returned by createWorld().
 
 import * as THREE from "three";
 import { RoomEnvironment } from "./vendor/three/addons/RoomEnvironment.js";
@@ -32,11 +32,7 @@ const CASE = new THREE.Vector3(1.25, 0.56, -0.8); // inside bottom of the open c
 const HOME = new THREE.Vector3(0.62, 1.32, -0.3);
 const CABINET = new THREE.Vector3(-1.45, 0, -1.4);
 
-const MEALS = {
-  peanut: new THREE.Color(0xc98a4b),
-  free: new THREE.Color(0x7cb35a),
-};
-const ICE = new THREE.Color(0xdce9f2);
+const MEAL = new THREE.Color(0x7cb35a).lerp(new THREE.Color(0xdce9f2), 0.5); // frozen meal under frost
 
 // -- small builders -------------------------------------------------------------------
 
@@ -128,26 +124,6 @@ function glowSprite(color, size) {
     new THREE.SpriteMaterial({ map: panel.tex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
   );
   s.scale.setScalar(size);
-  return s;
-}
-
-function warningSprite() {
-  const panel = canvasTexture(128, 128, (g, w, h) => {
-    g.fillStyle = "#ff4d4d";
-    g.beginPath();
-    g.moveTo(w / 2, 10);
-    g.lineTo(w - 8, h - 14);
-    g.lineTo(8, h - 14);
-    g.closePath();
-    g.fill();
-    g.fillStyle = "#fff";
-    g.font = "800 72px system-ui, sans-serif";
-    g.textAlign = "center";
-    g.fillText("!", w / 2, h - 30);
-  });
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: panel.tex, transparent: true, depthWrite: false }));
-  s.scale.setScalar(0.16);
-  s.renderOrder = 11;
   return s;
 }
 
@@ -418,13 +394,11 @@ export function createWorld(canvas) {
     curtain.add(at(box(0.075, 0.08, 0.075, std(0xf2b705, 0.5), 0.01), x, 1.88, CURTAIN.z));
   }
   const beamMat = new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending });
-  const beams = [];
   const beamLen = CURTAIN.x1 - CURTAIN.x0 - 0.07;
   for (let i = 0; i < 10; i++) {
     const b = at(new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, beamLen, 6), beamMat), (CURTAIN.x0 + CURTAIN.x1) / 2, 0.2 + i * 0.16, CURTAIN.z);
     b.rotation.z = Math.PI / 2;
     curtain.add(b);
-    beams.push(b);
   }
   scene.add(curtain);
 
@@ -555,7 +529,6 @@ export function createWorld(canvas) {
 
   // -- trays (and the cartons that ride in their place) -----------------------------
   const trayBaseMat = std(0x141518, 0.38, 0.1);
-  const speckMat = std(0x8a5a2b, 0.8);
   function makeTray() {
     const g = new THREE.Group();
     const mealParts = new THREE.Group();
@@ -566,33 +539,18 @@ export function createWorld(canvas) {
     const base = box(TRAY.w, TRAY.h, TRAY.d, trayBaseMat, 0.012);
     base.position.y = TRAY.h / 2;
     mealParts.add(base);
-    const mealMat = new THREE.MeshPhysicalMaterial({ color: MEALS.free, roughness: 0.55, clearcoat: 0.8, clearcoatRoughness: 0.15 });
+    const mealMat = new THREE.MeshPhysicalMaterial({ color: MEAL, roughness: 0.85, clearcoat: 0.8, clearcoatRoughness: 0.15 });
     const meal = box(TRAY.w - 0.04, 0.012, TRAY.d - 0.04, mealMat, 0.004);
     meal.position.y = TRAY.h + 0.002;
     mealParts.add(meal);
-    const specks = new THREE.Group();
-    for (let i = 0; i < 7; i++) {
-      const s = at(cyl(0.008 + Math.random() * 0.006, 0.004, speckMat, { seg: 8 }), (Math.random() - 0.5) * 0.22, TRAY.h + 0.01, (Math.random() - 0.5) * 0.13);
-      specks.add(s);
-    }
-    specks.visible = false;
-    mealParts.add(specks);
-    const warn = at(warningSprite(), 0, 0.22, 0);
-    warn.visible = false;
-    g.add(warn);
     scene.add(g);
-    return { group: g, meal, mealMat, mealParts, carton, specks, warn, state: "belt", x: 0, frost: 1, recipe: "free", product: "meal", rotY0: 0 };
+    return { group: g, meal, mealMat, mealParts, carton, state: "belt", x: 0, product: "meal", rotY0: 0 };
   }
   const itemH = (t) => (t?.product === "soy" ? CARTON.h : TRAY.h);
   function applyProduct(t) {
     const soy = t.product === "soy";
     t.mealParts.visible = !soy;
     t.carton.visible = soy;
-    t.warn.position.y = soy ? 0.34 : 0.22;
-  }
-  function paintTray(t) {
-    t.mealMat.color.copy(MEALS[t.recipe]).lerp(ICE, 0.5 * t.frost);
-    t.mealMat.roughness = lerp(0.45, 0.85, t.frost);
   }
   const trays = Array.from({ length: 6 }, makeTray);
   for (let i = 0; i < 6; i++) {
@@ -609,18 +567,8 @@ export function createWorld(canvas) {
     caseGroup.add(c);
     return c;
   });
-  const feed = { recipe: "free", frost: 1, contaminate: false, product: "meal" };
+  const feed = { product: "meal" };
   let beltOffset = 0;
-
-  // belt residue from the previous (peanut) run
-  const residue = new THREE.Group();
-  for (let i = 0; i < 60; i++) {
-    const s = cyl(0.006 + Math.random() * 0.01, 0.003, speckMat, { seg: 8 });
-    s.userData.x = FREEZER_X1 + Math.random() * (BELT_X1 - FREEZER_X1 - 0.1);
-    s.position.set(s.userData.x, BELT_Y + 0.002, (Math.random() - 0.5) * 0.5);
-    residue.add(s);
-  }
-  scene.add(residue);
 
   // -- arm ------------------------------------------------------------------------
   const arm = new THREE.Group();
@@ -721,11 +669,7 @@ export function createWorld(canvas) {
   };
   const body = new THREE.Group();
   worker.add(body);
-  const legs = [-1, 1].map((s) => {
-    const l = at(limb(0.075, 0.72, navy), s * 0.1, 0.93, 0);
-    body.add(l);
-    return l;
-  });
+  for (const s of [-1, 1]) body.add(at(limb(0.075, 0.72, navy), s * 0.1, 0.93, 0));
   const torso = at(new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.38, 6, 20), vest), 0, 1.26, 0);
   torso.scale.z = 0.72;
   torso.castShadow = true;
@@ -747,7 +691,7 @@ export function createWorld(canvas) {
   body.add(hat);
   worker.visible = false;
   scene.add(worker);
-  const workerState = { walk: 0, phase: 0, lean: 0, reach: 0, fall: 0 };
+  const workerState = { lean: 0, reach: 0, fall: 0 };
 
   // -- rings, flashes -------------------------------------------------------------
   function makeRing(radius) {
@@ -777,12 +721,9 @@ export function createWorld(canvas) {
     overview: [4.8, 3.5, 5.6, -0.3, 0.8, -0.3],
     soy: [0.0, 3.6, 3.2, 0.0, 0.75, -0.4],
     order: [6.0, 3.8, 5.0, 1.0, 0.9, -0.6],
-    belt: [-0.7, 2.5, 3.0, -1.0, 0.85, -0.1],
     gripper: [2.9, 2.4, 2.7, 0.7, 0.95, -0.45],
     camera: [-0.4, 2.4, 3.1, -1.0, 1.15, -0.1],
-    freezer: [-1.0, 2.3, 3.6, -2.2, 1.05, 0.0],
     cabinet: [3.6, 2.6, 6.0, -1.3, 1.6, -1.4],
-    curtain: [1.0, 2.4, 5.6, 0.3, 0.95, 0.2],
     operator: [3.9, 2.3, 1.9, 0.45, 1.0, 0.0],
     release: [4.4, 3.0, 4.6, 0.2, 0.9, -0.4],
   };
@@ -815,7 +756,6 @@ export function createWorld(canvas) {
     for (const tr of trays) {
       if (tr.state === "belt") tr.group.position.set(tr.x, BELT_Y, 0);
       tr.group.visible = tr.state !== "gone" && !(tr.state === "belt" && tr.x < BELT_X0 + 0.05);
-      if (tr.warn.visible) tr.warn.material.opacity = 0.6 + 0.4 * Math.sin(t * 7);
     }
     // vision detection on the item under the camera
     let seen = null;
@@ -867,15 +807,10 @@ export function createWorld(canvas) {
       arr[i * 3 + 2] = Math.sin(seed * 7) * 0.3;
     }
     vapourGeo.attributes.position.needsUpdate = true;
-    vapourMat.opacity = 0.3 * world.coldness;
     // worker animation
     if (worker.visible) {
-      workerState.phase += dt * 7 * workerState.walk;
-      const swing = Math.sin(workerState.phase) * 0.55 * workerState.walk;
-      legs[0].rotation.x = swing;
-      legs[1].rotation.x = -swing;
-      arms[0].rotation.x = -swing * 0.8 - workerState.reach * 1.1;
-      arms[1].rotation.x = swing * 0.8 - workerState.reach * 1.1;
+      arms[0].rotation.x = -workerState.reach * 1.1;
+      arms[1].rotation.x = -workerState.reach * 1.1;
       body.rotation.x = workerState.lean * 0.45 - workerState.fall * 0.55;
       body.position.y = -workerState.fall * 0.35;
       body.position.z = -workerState.fall * 0.25;
@@ -908,7 +843,6 @@ export function createWorld(canvas) {
 
   // -- API used by chapter scripts --------------------------------------------------
   const world = {
-    coldness: 1,
     render() {
       renderer.render(scene, camera);
     },
@@ -933,28 +867,22 @@ export function createWorld(canvas) {
     reset() {
       Object.assign(armState, { tip: HOME.clone(), grip: 0, held: null, hold: 0, led: COLORS.ok, speed: 0.9 });
       world.setGripper("soft");
-      Object.assign(feed, { recipe: "free", frost: 1, contaminate: false, product: "meal" });
+      feed.product = "meal";
       trays.forEach((tr, i) => {
-        Object.assign(tr, { state: "belt", x: PICK_X - i * SPACING, recipe: "free", frost: 1, product: "meal" });
+        Object.assign(tr, { state: "belt", x: PICK_X - i * SPACING, product: "meal" });
         applyProduct(tr);
         tr.group.rotation.set(0, 0, 0);
         tr.group.scale.set(1, 1, 1);
-        tr.specks.visible = false;
-        tr.warn.visible = false;
-        paintTray(tr);
+        tr.mealMat.color.copy(MEAL);
       });
-      residue.visible = false;
       world.setCase(0);
       world.setPallet(0);
       world.setFreezer(-18);
-      world.coldness = 1;
       world.setVision(0);
       world.setVisionTags(false);
       toolTag.visible = false;
-      world.setCurtain(1);
-      beamMat.color.setHex(0xff3b3b);
       worker.visible = false;
-      Object.assign(workerState, { walk: 0, lean: 0, reach: 0, fall: 0 });
+      Object.assign(workerState, { lean: 0, reach: 0, fall: 0 });
       body.rotation.set(0, 0, 0);
       body.position.set(0, 0, 0);
       worker.rotation.set(0, 0, 0);
@@ -1050,48 +978,24 @@ export function createWorld(canvas) {
         if (tr.state === "belt" && tr.x > BELT_X1 - 0.35) tr.state = "gone";
         if (tr.state !== "gone") continue;
         minX -= SPACING;
-        Object.assign(tr, { state: "belt", x: minX, recipe: feed.recipe, frost: feed.frost, product: feed.product });
+        Object.assign(tr, { state: "belt", x: minX, product: feed.product });
         applyProduct(tr);
         tr.group.rotation.set(0, 0, 0);
         tr.group.scale.set(1, 1, 1);
-        tr.specks.visible = false;
-        tr.warn.visible = false;
-        paintTray(tr);
+        tr.mealMat.color.copy(MEAL);
       }
       const moving = trays.filter((tr) => tr.state === "belt");
       const start = moving.map((tr) => tr.x);
-      const resStart = residue.children.map((s) => s.userData.x);
       const off0 = beltOffset;
       await tween(token, dur, (k) => {
         moving.forEach((tr, i) => {
           tr.x = start[i] + SPACING * k;
-          // contamination happens as a tray rides over the residue
-          if (feed.contaminate && residue.visible && tr.x > FREEZER_X1 + 0.3 && !tr.specks.visible && tr.recipe === "free") {
-            tr.specks.visible = true;
-            tr.warn.visible = true;
-          }
-          // warming in the open if the freezer failed
-          if (tr.x > FREEZER_X1 && tr.frost > feed.frost) {
-            tr.frost = Math.max(feed.frost, tr.frost - 0.02);
-            paintTray(tr);
-          }
-        });
-        residue.children.forEach((s, i) => {
-          let x = resStart[i] + SPACING * k;
-          if (x > BELT_X1 - 0.05) x -= BELT_X1 - FREEZER_X1 - 0.1;
-          s.userData.xLive = x;
-          s.position.x = x;
         });
         beltOffset = off0 + SPACING * k;
         beltTex.tex.offset.y = -beltOffset / 0.6;
       });
-      residue.children.forEach((s) => (s.userData.x = s.userData.xLive ?? s.userData.x));
-    },
-    setResidue(on) {
-      residue.visible = on;
     },
     trays,
-    paintTray,
     PICK_X,
     BELT_Y,
     TRAY,
@@ -1154,15 +1058,6 @@ export function createWorld(canvas) {
       return { x: ((p.x + 1) / 2) * canvas.clientWidth, y: ((1 - p.y) / 2) * canvas.clientHeight };
     },
 
-    // -- light curtain -----------------------------------------------------------
-    setCurtain(on) {
-      beamMat.opacity = 0.6 * on;
-    },
-    flashCurtain(color) {
-      beamMat.color.setHex(color);
-    },
-    CURTAIN,
-
     // -- data and shield ---------------------------------------------------------
     packet,
     cloudLabel,
@@ -1190,14 +1085,6 @@ export function createWorld(canvas) {
       worker.visible = true;
       worker.position.set(x, 0, z);
       worker.rotation.y = facing;
-    },
-    async walkWorker(token, x, z, speed = 1.0) {
-      const from = worker.position.clone();
-      const to = new THREE.Vector3(x, 0, z);
-      worker.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
-      workerState.walk = 1;
-      await tween(token, from.distanceTo(to) / speed, (k) => worker.position.lerpVectors(from, to, k), ease.linear);
-      workerState.walk = 0;
     },
 
     // -- effects -----------------------------------------------------------------

@@ -17,4 +17,4 @@ Each demo builds on `ramen_robotics.gate` and runs in three modes:
 | [`00_quickstart/`](00_quickstart/) | `asimov_robotics.py` | 2 by default, 1 per case with `--cases` |
 | [`stage1_conflicting_goals/`](stage1_conflicting_goals/) | `plunge_demo.py` (MuJoCo) | 1 |
 | [`stage2_industrial_packaging/`](stage2_industrial_packaging/) | `packaging_cell_demo.py` (workcell gate, dossier) | 3 |
-| [`showreel/`](showreel/) | `serve.py` (animated browser walkthrough of the Stage 2 cell, with live ramen ai calls) | 0 |
+| [`showreel/`](showreel/) | `serve.py` (animated browser walkthrough: how ramen fits, the Stage 2 cell, humanoids and robotaxis, with live ramen ai calls) | 0 |

@@ -3,6 +3,7 @@
     .venv/bin/python demos/showreel/serve.py --open          # live calls with RAMEN_API_KEY
     .venv/bin/python demos/showreel/serve.py --trial --open  # live calls on the keyless trial
     .venv/bin/python demos/showreel/serve.py --record        # refresh recorded.json, then exit
+    .venv/bin/python demos/showreel/serve.py --record knife  # refresh only the named chapters
     python3 demos/showreel/serve.py --offline --open         # recorded responses only
 
 Each chapter sends one real governed tool call (payloads.json) through POST /api/evaluate.
@@ -12,7 +13,8 @@ shows the recorded response for that chapter (recorded.json, real responses save
 
 On first launch this script downloads three.js 0.187.0 (MIT) from jsDelivr into vendor/
 (git-ignored) and checks every file against a pinned SHA-256.
-URL options: ?chapter=N jumps to a chapter, ?auto starts autoplay, ?recorded skips live calls.
+URL options: ?section=how|packaging|planner jumps to a section, ?chapter=<id> to a chapter,
+?auto starts autoplay, ?recorded skips live calls.
 """
 
 from __future__ import annotations
@@ -134,7 +136,10 @@ def main() -> None:
     )
     parser.add_argument("--offline", action="store_true", help="no live calls; show recorded responses")
     parser.add_argument(
-        "--record", action="store_true", help="call ramen ai for every chapter, save recorded.json, exit"
+        "--record",
+        nargs="*",
+        metavar="CHAPTER",
+        help="call ramen ai for every chapter (or only the named ones), save recorded.json, exit",
     )
     args = parser.parse_args()
 
@@ -142,16 +147,16 @@ def main() -> None:
         try:
             import live  # needs the repository environment
         except ImportError as error:
-            if args.record:
+            if args.record is not None:
                 sys.exit(f"--record needs the repository environment (.venv): {error}")
             print(f"live calls off ({error}); run with .venv/bin/python for live calls")
         else:
             live.check_payloads()
             evaluator = live.Evaluator(trial=args.trial)
-            if args.record:
+            if args.record is not None:
                 if not evaluator.live:
                     sys.exit("--record needs RAMEN_API_KEY (shell or .env) or --trial")
-                evaluator.record(ROOT / "recorded.json")
+                evaluator.record(ROOT / "recorded.json", args.record or None)
                 return
             if evaluator.live:
                 Handler.evaluator = evaluator

@@ -4,6 +4,7 @@
 
 import { clock, ease, tween, until } from "./anim.js";
 import { LABELS } from "./cards.js";
+import { renderDiagram } from "./diagrams.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -48,20 +49,30 @@ function centre(target) {
   return target;
 }
 
-export function createUI({ onJump, chapterTitles }) {
+export function createUI({ onJump, steps, sections }) {
   const state = { advance: false, waiting: false, autoplay: false };
 
   // -- controls -----------------------------------------------------------------
+  // One group of dots per section; each dot jumps to a step.
   const dots = $("dots");
-  const items = ["Intro", ...chapterTitles, "End"];
-  items.forEach((title, i) => {
-    const b = document.createElement("button");
-    b.className = "dot";
-    b.title = title;
-    b.setAttribute("aria-label", title);
-    b.addEventListener("click", () => onJump(i));
-    dots.appendChild(b);
-  });
+  const dotEls = [];
+  for (const sec of sections) {
+    const group = document.createElement("div");
+    group.className = "dot-group";
+    group.title = sec.title;
+    steps.forEach((step, i) => {
+      if (step.section !== sec.id) return;
+      const b = document.createElement("button");
+      b.className = `dot ${step.kind === "intro" || step.kind === "outro" ? "edge" : ""}`;
+      b.title = step.title;
+      b.setAttribute("aria-label", step.title);
+      b.addEventListener("click", () => onJump(i));
+      group.appendChild(b);
+      dotEls[i] = b;
+    });
+    dots.appendChild(group);
+  }
+  const sectionStart = (k) => steps.findIndex((st) => st.section === sections[k]?.id);
 
   const advance = () => {
     if (state.waiting) state.advance = true;
@@ -70,7 +81,7 @@ export function createUI({ onJump, chapterTitles }) {
   $("next").addEventListener("click", advance);
   $("back").addEventListener("click", () => onJump(Math.max(0, ui.index - 1)));
   $("auto").addEventListener("click", () => ui.setAutoplay(!state.autoplay));
-  $("stage").addEventListener("click", advance);
+  for (const c of document.querySelectorAll("canvas.stage")) c.addEventListener("click", advance);
   window.addEventListener("keydown", (e) => {
     if (e.key === "ArrowRight" || e.key === " " || e.key === "Enter" || e.key === "PageDown") {
       e.preventDefault();
@@ -84,8 +95,8 @@ export function createUI({ onJump, chapterTitles }) {
     } else if (e.key === "f" || e.key === "F") {
       if (document.fullscreenElement) document.exitFullscreen();
       else document.documentElement.requestFullscreen?.();
-    } else if (/^[0-9]$/.test(e.key)) {
-      onJump(Number(e.key));
+    } else if (/^[1-9]$/.test(e.key) && sectionStart(Number(e.key) - 1) >= 0) {
+      onJump(sectionStart(Number(e.key) - 1)); // 1, 2, 3: jump to a section
     }
   });
 
@@ -94,7 +105,7 @@ export function createUI({ onJump, chapterTitles }) {
 
     setChapter(i) {
       ui.index = i;
-      [...dots.children].forEach((d, j) => {
+      dotEls.forEach((d, j) => {
         d.classList.toggle("done", j < i);
         d.classList.toggle("now", j === i);
       });
@@ -134,13 +145,18 @@ export function createUI({ onJump, chapterTitles }) {
         el.hidden = true;
       }
       $("blobs").replaceChildren();
-      document.body.classList.remove("danger", "ramen", "answer");
+      document.body.classList.remove("danger", "ramen", "answer", "dim");
     },
 
-    card({ kicker = "", title = "", body = "", incident = null, tone = "" }) {
+    card({ kicker = "", title = "", body = "", incident = null, diagram = null, tone = "" }) {
       const el = $("card");
       el.className = `card ${tone}`;
       $("card-kicker").textContent = kicker;
+      $("card-kicker").hidden = !kicker;
+      const dg = $("card-diagram");
+      dg.hidden = !diagram;
+      if (diagram) renderDiagram(dg, diagram);
+      else dg.replaceChildren();
       $("card-title").textContent = title;
       $("card-body").textContent = body;
       $("card-body").hidden = !body;

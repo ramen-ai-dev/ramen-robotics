@@ -27,7 +27,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-#stage {
+.stage {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -35,6 +35,13 @@ body {
   display: block;
   cursor: pointer;
   transition: filter 0.6s ease;
+}
+.stage.off {
+  display: none;
+}
+/* "How it works": the packing cell runs dimmed behind the diagrams */
+body.dim .stage {
+  filter: brightness(0.45) saturate(0.7) blur(2px);
 }
 
 /* Mood: a red edge glow without ramen, a blue one with it */
@@ -177,6 +184,30 @@ body.ramen #vignette {
 }
 .card.hero h1 {
   font-size: clamp(28px, 3.6vw, 48px);
+}
+/* "How it works" card: title, body and a diagram, centred */
+.card.diagram {
+  left: 50%;
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -46%) !important;
+  width: min(980px, calc(100vw - 32px));
+  max-height: calc(100vh - 150px);
+  overflow: auto;
+  padding: 24px 30px 26px;
+}
+.card.diagram h1 {
+  font-size: clamp(22px, 2.6vw, 34px);
+}
+.card.diagram p {
+  max-width: 78ch;
+}
+.card-diagram {
+  margin-top: 18px;
+}
+.card-diagram[hidden],
+.kicker[hidden] {
+  display: none;
 }
 .incident {
   margin-top: 16px;
@@ -612,7 +643,12 @@ body.ramen #vignette {
 }
 .dots {
   display: flex;
-  gap: 7px;
+  gap: 16px;
+}
+.dot-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .dot {
   width: 9px;
@@ -622,6 +658,9 @@ body.ramen #vignette {
   border: 0;
   background: rgba(255, 255, 255, 0.22);
   cursor: pointer;
+}
+.dot.edge {
+  border-radius: 2px;
 }
 .dot.done {
   background: rgba(255, 255, 255, 0.55);
@@ -677,6 +716,22 @@ body.ramen #vignette {
   body.answer .card,
   .brand span {
     display: none;
+  }
+  .card.diagram {
+    top: 64px;
+    transform: translateX(-50%) !important;
+    max-height: calc(100vh - 150px);
+    padding: 16px 16px 18px;
+  }
+  .dots {
+    gap: 8px;
+  }
+  .dot-group {
+    gap: 4px;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
   }
 }
 

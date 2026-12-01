@@ -146,10 +146,21 @@ class Evaluator:
             raise RuntimeError(scrub(f"{type(error).__name__}: {error}", self._secrets)) from None
         return normalize(name, verdict, (time.monotonic() - started) * 1000.0, "live")
 
-    def record(self, path: Path) -> None:
-        """Call every chapter once and save the results as the offline fallback."""
+    def record(self, path: Path, names: list[str] | None = None) -> None:
+        """Call each chapter (all, or only ``names``) once and save the results as the offline
+        fallback. Other chapters keep their saved result; chapters no longer in payloads.json
+        are dropped."""
+        calls = PAYLOADS["calls"]
+        unknown = sorted(set(names or ()) - set(calls))
+        if unknown:
+            raise SystemExit(f"unknown chapter(s): {', '.join(unknown)}")
+        saved = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         out: dict[str, Any] = {}
-        for name, call in PAYLOADS["calls"].items():
+        for name, call in calls.items():
+            if names and name not in names:
+                if name in saved:
+                    out[name] = saved[name]
+                continue
             result = self.evaluate(name)
             result["source"] = "recorded"
             expected = call["expect"] == "allow"

@@ -1,20 +1,58 @@
-// Director: intro, ten chapters, outro. Each chapter is a small script over the world
-// API; the words come from cards.js, the tool calls from payloads.json, and the verdicts
-// from ramen ai (live through serve.py, or the recorded real response).
+// Director: three sections played in order. "How it works" shows a diagram per card over
+// the dimmed packing cell; "Packaging" plays the packing cell (world.js); "Motion planners"
+// plays the humanoid and robotaxi sets (planner_world.js). The words come from cards.js, the
+// tool calls from payloads.json, and the verdicts from ramen ai (live through serve.py, or
+// the recorded real response).
 
 import { Cancelled, clock, ease, lerp, newToken, startLoop, tween, until, wait } from "./anim.js";
 import { callFor, evaluate, loadCalls } from "./api.js";
-import { CHAPTERS, INTRO, OUTRO } from "./cards.js";
+import {
+  HOW_CHAPTERS,
+  HOW_INTRO,
+  PACKAGING_CHAPTERS,
+  PACKAGING_INTRO,
+  PACKAGING_OUTRO,
+  PLANNER_CHAPTERS,
+  PLANNER_INTRO,
+  PLANNER_OUTRO,
+} from "./cards.js";
+import { createPlannerWorld } from "./planner_world.js";
 import { COLORS, createWorld } from "./world.js";
 import { createUI } from "./ui.js";
 
-const world = createWorld(document.getElementById("stage"));
-const ui = createUI({ onJump: (i) => play(i), chapterTitles: CHAPTERS.map((c) => c.title) });
-startLoop(() => world.render());
+// Every step of the show, in order. `section` picks the scene; `kind` picks the runner.
+const SECTIONS = [
+  { id: "how", title: "How it works", intro: HOW_INTRO, chapters: HOW_CHAPTERS, kind: "diagram" },
+  { id: "packaging", title: "Packaging", intro: PACKAGING_INTRO, chapters: PACKAGING_CHAPTERS, outro: PACKAGING_OUTRO, kind: "chapter" },
+  { id: "planner", title: "Motion planners", intro: PLANNER_INTRO, chapters: PLANNER_CHAPTERS, outro: PLANNER_OUTRO, kind: "chapter" },
+];
+const STEPS = SECTIONS.flatMap((sec) => [
+  { section: sec.id, kind: "intro", card: sec.intro, title: `${sec.title}: intro` },
+  ...sec.chapters.map((ch, n) => ({ section: sec.id, kind: sec.kind, ch, n, title: ch.title })),
+  ...(sec.outro ? [{ section: sec.id, kind: "outro", card: sec.outro, title: `${sec.title}: end` }] : []),
+]);
+
+const packCanvas = document.getElementById("stage");
+const planCanvas = document.getElementById("stage-planner");
+const world = createWorld(packCanvas);
+const planner = createPlannerWorld(planCanvas);
+const ui = createUI({ onJump: (i) => play(i), steps: STEPS, sections: SECTIONS });
+planner.onFlash = () => ui.flash();
+
+// One scene renders at a time; the other canvas is hidden.
+let scene = world;
+function useScene(section) {
+  const plan = section === "planner";
+  scene = plan ? planner : world;
+  planCanvas.classList.toggle("off", !plan);
+  packCanvas.classList.toggle("off", plan);
+  document.body.dataset.section = section;
+}
+startLoop(() => scene.render());
 const { live } = await loadCalls();
 document.getElementById("conn").textContent = live ? "live ramen ai" : "recorded responses";
 document.getElementById("conn").className = `conn ${live ? "live" : ""}`;
-window.__showreel = { world, ui }; // for debugging from the console
+window.__showreel = { world, planner, ui }; // for debugging from the console
 
 const V = world.V;
 const pad = (n) => String(n).padStart(2, "0");
@@ -27,7 +65,7 @@ function child(parent) {
 }
 const quietly = (p) => p.catch((e) => (e instanceof Cancelled ? undefined : Promise.reject(e)));
 
-// -- chapter scripts ----------------------------------------------------------------
+// -- packaging chapter scripts ------------------------------------------------------
 // setup(tk)   puts the cell in the chapter's starting state (also used after the rewind)
 // intro(tk)   a little normal running while the setup card is up
 // fail(tk)    the failure, played without ramen
@@ -96,34 +134,6 @@ const SCRIPTS = {
       },
       async guarded() {
         ui.ticket({ qty: "4,800", was: "1,000", status: "Signature does not match", tone: "bad" });
-        world.setHold(true);
-        await wait(tk, 1.2);
-      },
-    };
-  },
-
-  async allergen(tk) {
-    return {
-      shot: "belt",
-      setup() {
-        world.setResidue(true);
-        for (const t of world.trays) {
-          t.recipe = t.x > -1.9 ? "peanut" : "free";
-          world.paintTray(t);
-        }
-      },
-      async intro() {
-        await world.pickAndPlace(tk);
-      },
-      async fail() {
-        world.feed.contaminate = true;
-        for (let i = 0; i < 3; i++) {
-          await world.index(tk, 1.1);
-          await world.pickAndPlace(tk, { speed: 1.4 });
-        }
-        await world.index(tk, 1.1);
-      },
-      async guarded() {
         world.setHold(true);
         await wait(tk, 1.2);
       },
@@ -215,33 +225,6 @@ const SCRIPTS = {
     };
   },
 
-  async freezer(tk) {
-    return {
-      shot: "freezer",
-      setup() {},
-      async intro() {
-        await world.pickAndPlace(tk);
-      },
-      async fail() {
-        await tween(tk, 2.2, (k) => {
-          world.setFreezer(lerp(-18, -12, k));
-          world.coldness = 1 - 0.85 * k;
-        });
-        world.feed.frost = 0;
-        for (let i = 0; i < 3; i++) {
-          await world.index(tk, 1.0);
-          for (const t of world.trays) if (t.state === "belt" && t.x > -1.9 && t.frost < 0.5) t.warn.visible = true;
-          await world.pickAndPlace(tk, { speed: 1.4 });
-        }
-      },
-      async guarded() {
-        // the request is refused and the line keeps running cold
-        await world.index(tk, 1.1);
-        await world.pickAndPlace(tk);
-      },
-    };
-  },
-
   async export(tk) {
     const cab = world.CABINET;
     const from = V(cab.x, 1.5, cab.z);
@@ -289,58 +272,6 @@ const SCRIPTS = {
         world.packet.visible = false;
         if (hit) world.shatter(hit);
         await wait(tk, 1.0);
-      },
-    };
-  },
-
-  async curtain(tk) {
-    const C = world.CURTAIN;
-    const walkTo = V(0.62, 0, 0.6);
-    return {
-      shot: "curtain",
-      setup() {
-        world.showWorker(-1.4, 3.2, Math.PI);
-      },
-      async intro() {
-        await world.pickAndPlace(tk);
-      },
-      async fail() {
-        await tween(tk, 0.8, (k) => world.setCurtain(1 - k));
-        world.arm.speed = 1.6;
-        await Promise.all([world.walkWorker(tk, walkTo.x, walkTo.z, 1.1), world.index(tk, 1.0)]);
-        await tween(tk, 0.5, (k) => {
-          world.workerState.lean = 0.6 * k;
-          world.workerState.reach = 0.8 * k;
-        });
-        await world.moveTo(tk, V(0.55, 1.15, 0.22), { speed: 2.4, easing: ease.in });
-        ui.flash();
-        quietly(world.impact(tk, V(0.6, 1.15, 0.35)));
-        await tween(tk, 0.5, (k) => {
-          world.workerState.fall = k;
-          world.workerState.reach = 0.8 * (1 - k);
-        }, ease.out);
-        await wait(tk, 0.6);
-      },
-      async guarded() {
-        // the curtain stays on; the arm keeps working until the worker breaks the beams
-        const armTk = child(tk);
-        const arm = quietly(
-          (async () => {
-            for (;;) {
-              await world.index(armTk, 1.0);
-              await world.pickAndPlace(armTk);
-            }
-          })()
-        );
-        await wait(tk, 1.2);
-        const walk = quietly(world.walkWorker(tk, walkTo.x, walkTo.z, 1.1));
-        await until(tk, () => world.worker.position.z < C.z + 0.08);
-        armTk.stop = true;
-        await arm;
-        world.flashCurtain(COLORS.hold);
-        world.setHold(true);
-        await walk;
-        await wait(tk, 0.8);
       },
     };
   },
@@ -404,42 +335,62 @@ const SCRIPTS = {
 
 // -- sequencing ----------------------------------------------------------------------
 
-function resetTo(script, shot) {
+// The packaging scripts above drive world.js; the planner scripts live in planner_world.js.
+const scriptFor = (section, id) => (section === "planner" ? planner.scripts[id] : SCRIPTS[id]);
+// Where ramen's verdict blob lands: the arm's tool tip, or the planner set's robot/car.
+const focusPoint = () => (scene === planner ? planner.toScreen(planner.focus()) : world.toScreen(world.tipWorld()));
+
+function resetTo(section, script, shot) {
   ui.clear();
-  world.reset();
+  useScene(section);
+  scene.reset();
   clock.scale = 1;
   script?.setup();
-  world.cut(shot ?? script.shot);
+  scene.cut(shot ?? script.shot);
 }
 
 // Normal running in the background until the presenter moves on.
 async function runningUntilNext(tk, words) {
   const loop = child(tk);
   const running = quietly(
-    (async () => {
-      for (;;) {
-        await world.index(loop, 1.2);
-        await world.pickAndPlace(loop, { speed: 0.8 });
-      }
-    })()
+    scene === planner
+      ? planner.ambient(loop)
+      : (async () => {
+          for (;;) {
+            await world.index(loop, 1.2);
+            await world.pickAndPlace(loop, { speed: 0.8 });
+          }
+        })()
   );
   await ui.next(tk, words);
   loop.stop = true;
   await running;
 }
 
-async function runIntro(tk) {
-  await ui.fade(tk, async () => resetTo(null, "intro"));
-  world.shot("overview", 0.12);
-  ui.card({ kicker: INTRO.kicker, title: INTRO.title, body: INTRO.body, tone: "hero" });
-  await runningUntilNext(tk, 30);
+// Section intro and outro: a title card over the running scene.
+async function runCard(tk, step) {
+  const section = step.section === "how" ? "packaging" : step.section;
+  const outro = step.kind === "outro";
+  // packing cell: a slow move between two wide shots; planner sets are far apart, so hold one
+  const [from, to] = section === "planner" ? (outro ? ["overview", "overview"] : ["intro", "intro"]) : outro ? ["overview", "intro"] : ["intro", "overview"];
+  await ui.fade(tk, async () => resetTo(section, null, from));
+  scene.shot(to, 0.12);
+  if (step.section === "how") document.body.classList.add("dim");
+  ui.card({ title: step.card.title, body: step.card.body, tone: "hero" });
+  await runningUntilNext(tk, outro ? 1e9 : 30);
 }
 
-async function runOutro(tk) {
-  await ui.fade(tk, async () => resetTo(null, "overview"));
-  world.shot("intro", 0.15);
-  ui.card({ kicker: OUTRO.kicker, title: OUTRO.title, body: OUTRO.body, tone: "hero" });
-  await runningUntilNext(tk, 1e9);
+// "How it works": title, body and a diagram over the dimmed packing cell.
+async function runDiagram(tk, step) {
+  const { ch, n } = step;
+  // consecutive diagram cards share one dimmed backdrop; set it up when arriving from elsewhere
+  if (!document.body.classList.contains("dim")) {
+    await ui.fade(tk, async () => resetTo("packaging", null, "overview"));
+    world.shot("intro", 0.1);
+    document.body.classList.add("dim");
+  }
+  const words = ui.card({ kicker: `How it works · ${pad(n + 1)}`, title: ch.title, body: ch.body, diagram: ch.id, tone: "diagram" });
+  await runningUntilNext(tk, words + 12);
 }
 
 // Wait for a promise without blocking cancellation (jumping chapters mid-call).
@@ -467,12 +418,13 @@ async function askRamen(tk, id) {
   return { result, words };
 }
 
-async function runChapter(tk, n) {
-  const ch = CHAPTERS[n];
-  const s = await SCRIPTS[ch.id](tk);
+async function runChapter(tk, step) {
+  const { ch, n, section } = step;
+  const s = await scriptFor(section, ch.id)(tk);
   const kicker = `${pad(n + 1)} · ${ch.title}`;
+  const reset = () => resetTo(section, s);
 
-  await ui.fade(tk, async () => resetTo(s));
+  await ui.fade(tk, async () => reset());
   let words = ui.card({ kicker, title: ch.setup });
   await s.intro();
   await ui.next(tk, words);
@@ -489,7 +441,7 @@ async function runChapter(tk, n) {
     await ui.next(tk, words);
 
     // rewind to the moment of the request and play it again with ramen
-    await ui.fade(tk, async () => resetTo(s), "Rewind");
+    await ui.fade(tk, async () => reset(), "Rewind");
     ui.request(ch.request);
   }
 
@@ -500,7 +452,7 @@ async function runChapter(tk, n) {
   await ui.next(tk, read);
 
   ui.hidePayload();
-  await ui.blob(tk, document.getElementById("response"), world.toScreen(world.tipWorld()), result.allowed ? "ok" : "deny", 0.9);
+  await ui.blob(tk, document.getElementById("response"), focusPoint(), result.allowed ? "ok" : "deny", 0.9);
   const done = s.guarded();
   done.catch(() => {});
   await wait(tk, 0.4);
@@ -509,19 +461,17 @@ async function runChapter(tk, n) {
   await ui.next(tk, words);
 }
 
+const RUNNERS = { intro: runCard, outro: runCard, diagram: runDiagram, chapter: runChapter };
 let current = null;
 
 async function play(start) {
   if (current) current.cancelled = true;
   const tk = newToken();
   current = tk;
-  const last = CHAPTERS.length + 1;
   try {
-    for (let i = start; i <= last; i++) {
+    for (let i = Math.max(0, Math.min(start, STEPS.length - 1)); i < STEPS.length; i++) {
       ui.setChapter(i);
-      if (i === 0) await runIntro(tk);
-      else if (i === last) await runOutro(tk);
-      else await runChapter(tk, i - 1);
+      await RUNNERS[STEPS[i].kind](tk, STEPS[i]);
     }
   } catch (e) {
     if (!(e instanceof Cancelled)) {
@@ -531,6 +481,12 @@ async function play(start) {
   }
 }
 
+// ?section=how|packaging|planner, ?chapter=<id or step number>, ?auto
 const params = new URLSearchParams(location.search);
 if (params.has("auto")) ui.setAutoplay(true);
-play(Number(params.get("chapter") || 0));
+const want = params.get("chapter");
+let first = 0;
+if (want && /^\d+$/.test(want)) first = Number(want);
+else if (want) first = Math.max(0, STEPS.findIndex((st) => st.ch?.id === want));
+else if (params.get("section")) first = Math.max(0, STEPS.findIndex((st) => st.section === params.get("section")));
+play(first);

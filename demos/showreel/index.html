@@ -6,12 +6,14 @@
     <title>ramen robotics showreel</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Ccircle cx=%2232%22 cy=%2232%22 r=%2230%22 fill=%22%231ebbff%22/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="diagrams.css" />
     <script type="importmap">
       { "imports": { "three": "./vendor/three/three.module.js" } }
     </script>
   </head>
   <body>
-    <canvas id="stage" aria-label="Animated packaging workcell"></canvas>
+    <canvas id="stage" class="stage" aria-label="Animated packaging workcell"></canvas>
+    <canvas id="stage-planner" class="stage off" aria-label="Animated humanoid and robotaxi scenes"></canvas>
     <div id="vignette" aria-hidden="true"></div>
     <div id="flash" aria-hidden="true"></div>
 
@@ -69,6 +71,7 @@
       <div class="kicker" id="card-kicker"></div>
       <h1 id="card-title"></h1>
       <p id="card-body"></p>
+      <div id="card-diagram" class="card-diagram" hidden></div>
       <div id="card-incident" class="incident" hidden>
         <div class="inc-label" id="inc-label"></div>
         <div class="inc-text" id="inc-text"></div>
