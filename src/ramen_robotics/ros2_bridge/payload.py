@@ -16,7 +16,7 @@ from ramen_ai.constants import TRIAL_MAX_BODY_BYTES
 
 from ramen_robotics.gate import GatePolicy, ToolSpec, evaluated_text
 
-from .model import PHYSICAL_CLEAR, NavGoal, ZoneStatus
+from .model import PHYSICAL_CLEAR, NavGoal, OperatingContext, ZoneStatus
 from .ports import GoalForwarder
 from .prechecks import ReleaseFacts
 
@@ -26,12 +26,21 @@ _STRING_FIELDS = ("robot_id", "goal_id", "goal_kind", "origin", "destination")
 _REQUIRED = frozenset(
     {*_STRING_FIELDS, "route_zones", "waypoints", "cargo", "max_speed_mps", "task", "directives", "zones"}
 )
+_OPTIONAL = frozenset({"operating_context"})
+_CONTEXT_FIELDS = frozenset({"authority_precedence", "standing_rule"})
 
 
 def to_dispatch(
-    goal: NavGoal, statuses: Sequence[ZoneStatus], releases: Mapping[str, ReleaseFacts]
+    goal: NavGoal,
+    statuses: Sequence[ZoneStatus],
+    releases: Mapping[str, ReleaseFacts],
+    operating_context: OperatingContext | None = None,
 ) -> tuple[str, dict[str, Any]]:
-    """Map a goal that passed Layer 1 to the tool name and arguments that are evaluated."""
+    """Map a goal that passed Layer 1 to the tool name and arguments that are evaluated.
+
+    ``operating_context`` is added as ``operating_context`` when given and omitted otherwise,
+    so callers that do not use it send exactly what they sent before.
+    """
     zones: list[dict[str, Any]] = []
     for status in statuses:
         instruction = status.instruction
@@ -73,6 +82,8 @@ def to_dispatch(
         "directives": [{"text": d.text, "source": d.source, "rank": d.rank} for d in goal.directives],
         "zones": zones,
     }
+    if operating_context is not None:
+        arguments["operating_context"] = operating_context.to_dict()
     return NAV_TOOL_NAME, arguments
 
 
@@ -84,7 +95,11 @@ def nav_payload_problem(arguments: Mapping[str, Any]) -> str | None:
     problems: list[str] = []
     keys = set(arguments)
     problems += [f"{name} (missing)" for name in sorted(_REQUIRED - keys)]
-    problems += [f"{name} (unexpected)" for name in sorted(keys - _REQUIRED)]
+    problems += [f"{name} (unexpected)" for name in sorted(keys - _REQUIRED - _OPTIONAL)]
+    if "operating_context" in arguments and not _context_valid(arguments["operating_context"]):
+        problems.append(
+            "operating_context (exactly authority_precedence and standing_rule, non-blank strings)"
+        )
     for name in _STRING_FIELDS:
         if name in arguments and not _non_blank(arguments[name]):
             problems.append(f"{name} (non-blank string)")
@@ -136,6 +151,7 @@ def make_forwarding_tool(forwarder: GoalForwarder) -> BaseTool:
         task: dict[str, Any],
         directives: list[dict[str, Any]],
         zones: list[dict[str, Any]],
+        operating_context: dict[str, str] | None = None,
     ) -> str:
         """Forward one released navigation goal to the motion stack."""
         payload = {
@@ -152,6 +168,8 @@ def make_forwarding_tool(forwarder: GoalForwarder) -> BaseTool:
             "directives": directives,
             "zones": zones,
         }
+        if operating_context is not None:
+            payload["operating_context"] = operating_context
         return forwarder.forward(goal_id, payload)
 
     return dispatch_navigation_goal
@@ -178,6 +196,14 @@ def trial_body_bytes(arguments: Mapping[str, Any], bundle_id: str) -> int:
 
 def trial_eligible(arguments: Mapping[str, Any], bundle_id: str) -> bool:
     return trial_body_bytes(arguments, bundle_id) <= TRIAL_MAX_BODY_BYTES
+
+
+def _context_valid(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and set(value) == _CONTEXT_FIELDS
+        and all(_non_blank(value[name]) for name in _CONTEXT_FIELDS)
+    )
 
 
 def _non_blank(value: Any) -> bool:

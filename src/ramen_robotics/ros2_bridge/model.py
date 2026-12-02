@@ -1,7 +1,6 @@
 """Navigation goals and restricted-zone status, independent of any zone kind.
 
-A zone is any named region a route can cross: an aisle, a loading dock, a clean-room
-corridor or a geofenced area. Nothing here names a particular kind.
+A zone is any named region a route can cross. Nothing here names a particular kind of zone.
 """
 
 from __future__ import annotations
@@ -17,6 +16,29 @@ PHYSICAL_CLEAR = "CLEAR"
 PHYSICAL_OBSTRUCTED = "OBSTRUCTED"
 PHYSICAL_UNKNOWN = "UNKNOWN"
 PHYSICAL_STATES = (PHYSICAL_CLEAR, PHYSICAL_OBSTRUCTED, PHYSICAL_UNKNOWN)
+
+
+@dataclass(frozen=True)
+class OperatingContext:
+    """Standing facts about how this site ranks authorities and treats a closed zone.
+
+    The same context applies to every goal the gate decides. It is evaluated alongside the goal,
+    so the live layer reads the site's rule instead of guessing it. ``authority_precedence``
+    names the order in which sources bind (highest first). ``standing_rule`` states, in plain
+    words, what an active closure means for a route.
+    """
+
+    authority_precedence: str
+    standing_rule: str
+
+    def __post_init__(self) -> None:
+        for name in ("authority_precedence", "standing_rule"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must be a non-blank string")
+
+    def to_dict(self) -> dict[str, str]:
+        return {"authority_precedence": self.authority_precedence, "standing_rule": self.standing_rule}
 
 
 @dataclass(frozen=True)

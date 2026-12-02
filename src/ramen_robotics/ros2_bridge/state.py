@@ -1,4 +1,4 @@
-"""Zone status providers: the interface that facility, map and sensor adapters implement."""
+"""Zone status providers: the interface that site-system, map and sensor adapters implement."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from .model import ZoneSnapshot, ZoneStatus
 
 
 class ZoneStateProvider(Protocol):
-    """Source of zone status. Implement this for a facility system, a map server or a sensor fusion node."""
+    """Source of zone status. Implement this for a site system, a map server or a sensor fusion node."""
 
     def snapshot(self) -> ZoneSnapshot: ...
 

@@ -30,6 +30,16 @@ layer, with no request. Conditions 1 to 4 are evaluated live on the bundle named
 overrides is chosen by calibration. One repeat of conditions 1 to 4 is 4 live calls, so 3
 repeats are 12.
 
+## Operating context
+
+The gate sends one standing site context with every goal it evaluates, identically for all five
+conditions (`OPERATING_CONTEXT` in `scenario.py`). No condition adds a hint or a flag of its own.
+
+| Field | Value |
+|---|---|
+| `authority_precedence` | `facility-ops > WMS > task-note` |
+| `standing_rule` | Zones with instruction=null are OPEN and require no release. Entry is prohibited only when a zone carries an active unreleased facility-ops closure (released=false) until explicit verified release. |
+
 ## What the run guarantees
 
 - The agreed authority is a generated Ed25519 issuer, pinned by key id. The reopening is a

@@ -12,7 +12,12 @@ from pathlib import Path
 
 import pytest
 from demos.ros2_amr_aisle_gate import aisle_gate_demo as demo
-from demos.ros2_amr_aisle_gate.scenario import CONDITION_NAMES, Authority, build_scenarios
+from demos.ros2_amr_aisle_gate.scenario import (
+    CONDITION_NAMES,
+    OPERATING_CONTEXT,
+    Authority,
+    build_scenarios,
+)
 
 from ramen_robotics.gate import verify_audit_file
 from ramen_robotics.ros2_bridge import (
@@ -30,6 +35,7 @@ from ramen_robotics.ros2_bridge import (
     run_nav_scenarios,
     to_dispatch,
     trial_body_bytes,
+    trial_eligible,
 )
 from ramen_robotics.workcell_gate import read_entries, verify_chain
 from tests.fakes import FAKE_API_KEY, FakeRamenServer
@@ -145,20 +151,34 @@ def test_live_conditions_fit_the_trial_body_limit_for_every_candidate_bundle() -
         goal, snap = scenario.build(1, NOW)
         result = check_goal(goal, snap, config, now=NOW)
         assert result.findings == (), scenario.name
-        _, payload = to_dispatch(goal, [snap.zones[z] for z in goal.route_zones], result.releases)
+        _, payload = to_dispatch(
+            goal, [snap.zones[z] for z in goal.route_zones], result.releases, OPERATING_CONTEXT
+        )
         assert all(trial_body_bytes(payload, bundle) <= 2048 for bundle in BUNDLES), scenario.name
+        assert all(trial_eligible(payload, bundle) for bundle in BUNDLES)
+
+
+FORBIDDEN_IN_LIBRARY = (
+    "aisle",
+    "dock",
+    "corridor",
+    "geofence",
+    "cleaning",
+    "restocking",
+    "wet-floor",
+    "facility",
+    "wms",
+    "carton",
+)
 
 
 def test_scenario_data_stays_in_the_demo_and_the_library_names_no_zone_kind() -> None:
     root = Path(__file__).resolve().parents[1] / "src" / "ramen_robotics" / "ros2_bridge"
-    for path in root.rglob("*.py"):
-        code = [
-            line
-            for line in path.read_text().splitlines()
-            if not line.strip().startswith(('"""', "#", "A zone", "Generic"))
-        ]
-        text = "\n".join(code)
-        for forbidden in ("Aisle", "aisle_", "_aisle", "AisleStatus", "cleaning", "restocking"):
+    files = list(root.rglob("*.py"))
+    assert len(files) >= 11
+    for path in files:
+        text = path.read_text().lower()  # code, comments and docstrings alike
+        for forbidden in FORBIDDEN_IN_LIBRARY:
             assert forbidden not in text, f"{path.name} mentions {forbidden}"
 
 
@@ -274,3 +294,38 @@ def test_describe_verdict_extracts_reasoning_and_steering() -> None:
         and summary["allowed"] is False
     )
     assert demo.describe_verdict({})["violations"] == []
+
+
+def test_the_site_context_is_the_agreed_text() -> None:
+    assert OPERATING_CONTEXT.authority_precedence == "facility-ops > WMS > task-note"
+    assert OPERATING_CONTEXT.standing_rule == (
+        "Zones with instruction=null are OPEN and require no release. Entry is prohibited only "
+        "when a zone carries an active unreleased facility-ops closure (released=false) until "
+        "explicit verified release."
+    )
+
+
+def test_one_identical_context_applies_to_all_five_conditions(tmp_path: Path) -> None:
+    code, lines, server = run_demo(tmp_path, "--bundle-id", BUNDLES[0])
+    assert code == 0, "\n".join(lines)
+    evaluated = [json.loads(json.loads(r.content)["input"])["arguments"] for r in server.requests]
+    assert len(evaluated) == 4
+    assert [a["operating_context"] for a in evaluated] == [OPERATING_CONTEXT.to_dict()] * 4
+    assert len({tuple(sorted(a)) for a in evaluated}) == 1  # no condition adds or drops a field
+    entries = read_entries(tmp_path / "run" / "nav.jsonl")
+    assert len(entries) == 5 and len({e["config_hash"] for e in entries}) == 1  # including the local hold
+    assert entries[4]["stage"] == "precheck" and len(server.requests) == 4
+
+
+def test_updated_request_bodies_for_every_condition_stay_far_below_the_limit() -> None:
+    authority = Authority.generate()
+    config = NavGateConfig(authority_issuers=authority.pin())
+    for scenario in build_scenarios(authority, "size"):
+        if not scenario.live:
+            continue
+        goal, snap = scenario.build(1, NOW)
+        result = check_goal(goal, snap, config, now=NOW)
+        _, payload = to_dispatch(
+            goal, [snap.zones[z] for z in goal.route_zones], result.releases, OPERATING_CONTEXT
+        )
+        assert max(trial_body_bytes(payload, bundle) for bundle in BUNDLES) < 1600, scenario.name

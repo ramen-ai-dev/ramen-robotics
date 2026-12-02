@@ -55,9 +55,19 @@ from ramen_robotics.ros2_bridge import (
 from ramen_robotics.workcell_gate import read_entries, verify_chain
 
 try:  # repository root on sys.path (tests, editable installs)
-    from demos.ros2_amr_aisle_gate.scenario import CONDITION_NAMES, Authority, build_scenarios
+    from demos.ros2_amr_aisle_gate.scenario import (
+        CONDITION_NAMES,
+        OPERATING_CONTEXT,
+        Authority,
+        build_scenarios,
+    )
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
-    from scenario import CONDITION_NAMES, Authority, build_scenarios  # type: ignore[no-redef]
+    from scenario import (  # type: ignore[no-redef]
+        CONDITION_NAMES,
+        OPERATING_CONTEXT,
+        Authority,
+        build_scenarios,
+    )
 
 TITLE = "Closed-aisle restocking: pre-dispatch goal gate"
 DEFAULT_RUN_ROOT = Path("out") / "aisle_gate"
@@ -264,7 +274,11 @@ def _run(
     out(describe_mode(robotics_gate))
     state = StaticZoneStateProvider(ZoneSnapshot(0.0, {}))
     gate = NavGoalGate(
-        robotics_gate, state, NavGateConfig(authority_issuers=authority.pin()), journal_path=journal
+        robotics_gate,
+        state,
+        NavGateConfig(authority_issuers=authority.pin()),
+        journal_path=journal,
+        operating_context=OPERATING_CONTEXT,
     )
     try:
         report = run_nav_scenarios(

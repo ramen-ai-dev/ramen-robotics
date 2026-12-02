@@ -113,7 +113,7 @@ def _sizes(
     if result.findings:
         return None, None
     statuses = [snapshot.zones[zone_id] for zone_id in goal.route_zones]
-    _, payload = to_dispatch(goal, statuses, result.releases)
+    _, payload = to_dispatch(goal, statuses, result.releases, gate.operating_context)
     return input_bytes(payload), trial_body_bytes(payload, gate.gate.policy.bundle_ids[0])
 
 

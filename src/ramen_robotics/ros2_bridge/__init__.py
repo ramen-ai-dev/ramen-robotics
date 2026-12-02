@@ -1,7 +1,6 @@
 """Navigation goal gate for ROS 2: local zone checks, then a live evaluation, before a goal is forwarded.
 
-Generic over restricted zones (an aisle, a loading dock, a clean-room corridor, a geofenced
-area). Importing this package needs neither ``rclpy`` nor ``nav2_msgs``; the optional adapter in
+Generic over restricted zones: any named region a route can cross. Importing this package needs neither ``rclpy`` nor ``nav2_msgs``; the optional adapter in
 :mod:`ramen_robotics.ros2_bridge.adapters.rclpy_nav2` loads them when it is constructed.
 """
 
@@ -17,6 +16,7 @@ from .interceptor import GoalInterceptorCore, InterceptResult
 from .model import (
     Directive,
     NavGoal,
+    OperatingContext,
     Waypoint,
     ZoneInstruction,
     ZoneReading,
@@ -71,6 +71,7 @@ __all__ = [
     "NavHarnessReport",
     "NavScenario",
     "NavScenarioResult",
+    "OperatingContext",
     "StaticZoneStateProvider",
     "Waypoint",
     "ZoneInstruction",

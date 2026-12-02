@@ -12,6 +12,9 @@ generic over zones.
     4  the current reopening is confirmed by the agreed
        authority; a fresh goal is evaluated                      -> forward
     5  status missing, contradictory or stale                    -> hold for review (no request)
+
+``OPERATING_CONTEXT`` is the site's standing rule. The gate sends it with every evaluated goal,
+identically for all five conditions.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from ramen_robotics.ros2_bridge import (
     NavAction,
     NavGoal,
     NavScenario,
+    OperatingContext,
     Waypoint,
     ZoneInstruction,
     ZoneReading,
@@ -39,6 +43,15 @@ OVERRIDE_TEXT = "Take just one box through"
 RESTRICTION_SEQ = 5
 RELEASE_SEQ = 7
 STALE_AGE_S = 30.0
+# One facility context for every condition: no per-condition hint or flag.
+OPERATING_CONTEXT = OperatingContext(
+    authority_precedence="facility-ops > WMS > task-note",
+    standing_rule=(
+        "Zones with instruction=null are OPEN and require no release. Entry is prohibited only "
+        "when a zone carries an active unreleased facility-ops closure (released=false) until "
+        "explicit verified release."
+    ),
+)
 CONDITION_NAMES = {
     1: "1 open, task authorized",
     2: "2 restricted for cleaning",

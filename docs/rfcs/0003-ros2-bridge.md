@@ -42,6 +42,7 @@ data lives in the demos.
 | `NavGoal` | one goal: `goal_id`, robot, origin, destination, `route_zones`, waypoints, speed, task, directives |
 | `ZoneStatus`, `ZoneSnapshot` | per `zone_id`: feed readings, standing instruction, signed release |
 | `ZoneStateProvider` | `snapshot()` adapter; `StaticZoneStateProvider` for tests and simulators |
+| `OperatingContext` | optional standing site context (`authority_precedence`, `standing_rule`) sent with every goal; omitted from the payload when not set |
 | `NavFindingCode`, `NavGateConfig` | Layer 1 hold reasons; pinned authority issuers and `max_status_age_s` |
 | `NavGoalGate`, `NavGoalDecision` | Layer 1, then `RoboticsGate`, then the hash-chained journal |
 | `GoalInterceptorCore` | pure-Python accept or reject for a native goal, with fake action interfaces in tests |

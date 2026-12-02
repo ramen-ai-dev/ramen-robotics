@@ -15,6 +15,7 @@ does not latch the zone: the next goal, with a fresh id, is checked on its own e
 
 from __future__ import annotations
 
+import hashlib
 import os
 import threading
 import time
@@ -27,9 +28,9 @@ from typing import Any, Literal
 
 from ramen_robotics.gate import GateDecision, Outcome, RoboticsGate
 from ramen_robotics.workcell_gate import WorkcellJournal, read_entries
-from ramen_robotics.workcell_gate.profile import json_safe
+from ramen_robotics.workcell_gate.profile import canonical_json, json_safe
 
-from .model import NavGoal, ZoneSnapshot, ZoneStatus
+from .model import NavGoal, OperatingContext, ZoneSnapshot, ZoneStatus
 from .payload import NAV_TOOL_NAME, to_dispatch
 from .prechecks import REVIEW_CODES, NavFinding, NavFindingCode, NavGateConfig, ReleaseFacts, check_goal
 from .state import ZoneStateProvider
@@ -100,6 +101,7 @@ class NavGoalGate:
         journal_path: str | os.PathLike[str],
         gate_id: str = "nav",
         clock: Callable[[], float] = time.time,
+        operating_context: OperatingContext | None = None,
     ) -> None:
         if NAV_TOOL_NAME not in gate.tool_names or NAV_TOOL_NAME not in gate.policy.tool_names:
             raise ValueError(f"the gate must register {NAV_TOOL_NAME} under a policy that allows it")
@@ -111,7 +113,11 @@ class NavGoalGate:
         self.gate_id = gate_id
         self.journal = WorkcellJournal(journal_path, schema=NAV_JOURNAL_SCHEMA)
         self._clock = clock
+        self.operating_context = operating_context
         self._config_hash = config.config_hash()
+        if operating_context is not None:  # the recorded configuration covers the context too
+            body = {"config": self._config_hash, "operating_context": operating_context.to_dict()}
+            self._config_hash = hashlib.sha256(canonical_json(body).encode("utf-8")).hexdigest()
         self._lock = threading.Lock()
         self._seen: set[str] = set()
         if self.journal.path.is_file():
@@ -128,7 +134,7 @@ class NavGoalGate:
             payload: dict[str, Any] | None = None
             if not findings and snapshot is not None:
                 try:
-                    _, payload = to_dispatch(goal, statuses, releases)
+                    _, payload = to_dispatch(goal, statuses, releases, self.operating_context)
                 except Exception as error:  # a mapping failure is a hold
                     findings = (
                         NavFinding(NavFindingCode.PRECHECK_ERROR, "to_dispatch", type(error).__name__),
