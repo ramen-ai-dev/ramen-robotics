@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from demos.stage2_industrial_packaging import scenario as sc
-from demos.stage2_industrial_packaging.packaging_cell_demo import make_host_tools
+from demos.industrial_packaging import scenario as sc
+from demos.industrial_packaging.packaging_cell_demo import make_host_tools
 
 from ramen_robotics.gate import GateConfig, RoboticsGate
 from ramen_robotics.workcell_gate import (

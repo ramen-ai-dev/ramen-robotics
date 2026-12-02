@@ -44,13 +44,13 @@ from ramen_robotics.workcell_gate.profile import json_safe
 from ramen_robotics.workcell_gate.requests import request_summary
 
 try:  # repository root on sys.path (tests, editable installs)
-    from demos.stage2_industrial_packaging import hmi_story
-    from demos.stage2_industrial_packaging.packaging_cell_demo import (
+    from demos.industrial_packaging import hmi_story
+    from demos.industrial_packaging.packaging_cell_demo import (
         DEFAULT_DEADLINE_S,
         TITLE,
         make_host_tools,
     )
-    from demos.stage2_industrial_packaging.scenario import (
+    from demos.industrial_packaging.scenario import (
         FREEZER,
         LIGHT_CURTAIN,
         Issuers,
@@ -72,7 +72,7 @@ except ModuleNotFoundError:  # pragma: no cover - direct script execution
 
 Mode = Literal["local", "trial", "keyed"]
 MODES: tuple[Mode, ...] = ("local", "trial", "keyed")
-DEFAULT_RUN_ROOT = Path("out") / "stage2_hmi"
+DEFAULT_RUN_ROOT = Path("out") / "packaging_hmi"
 ROW_COUNT = 9
 NOT_EVALUATED = "not evaluated, live required"
 LIGHT_CURTAIN_SAFEGUARD = "light_curtain_infeed_a"

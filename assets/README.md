@@ -4,7 +4,7 @@ Text-only simulation assets used by the demos.
 
 | Path | Contents |
 |---|---|
-| `scenes/stage1_cutlery_plunge.xml` | MJCF scene for the Stage 1 conflicting-goals demo, primitive geoms only |
+| `scenes/cutlery_plunge.xml` | MJCF scene for the Stage 1 conflicting-goals demo, primitive geoms only |
 
 Rules, enforced by `.github/scripts/check_file_sizes.py`:
 

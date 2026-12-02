@@ -14,15 +14,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from demos.stage2_industrial_packaging import hmi_http, hmi_session, hmi_story, workcell_monitor
-from demos.stage2_industrial_packaging.hmi_session import HmiSession, SessionError
+from demos.industrial_packaging import hmi_http, hmi_session, hmi_story, workcell_monitor
+from demos.industrial_packaging.hmi_session import HmiSession, SessionError
 
 from tests.fakes import FAKE_API_KEY, FakeRamenServer
 from tests.test_demos import load
 from tests.test_workcell_gate import workcell_decide
 
 ROOT = Path(__file__).resolve().parents[1]
-DEMO = ROOT / "demos" / "stage2_industrial_packaging"
+DEMO = ROOT / "demos" / "industrial_packaging"
 NO_SPACING = {"min_interval_s": 0.0}
 TOKEN = "test-token-0123456789"
 PORT = 8765

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
-from demos.stage2_industrial_packaging import packaging_cell_demo as demo
+from demos.industrial_packaging import packaging_cell_demo as demo
 
 from ramen_robotics.workcell_gate import CellProfile, DossierError, export_dossier, verify_dossier
 from tests.fakes import FAKE_API_KEY, FakeRamenServer

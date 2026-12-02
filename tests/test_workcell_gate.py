@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 import pytest
-from demos.stage2_industrial_packaging import scenario as sc
+from demos.industrial_packaging import scenario as sc
 from ramen_foundry import Ed25519TokenVerifier, manipulation_payload_problem
 
 from ramen_robotics.gate import GateConfig, Outcome, RoboticsGate, evaluated_text
@@ -67,7 +67,7 @@ class Bench:
 def make_bench(
     tmp_path: Path, *, server: FakeRamenServer | None = None, tools: tuple[str, ...] | None = None
 ) -> Bench:
-    from demos.stage2_industrial_packaging.packaging_cell_demo import make_host_tools
+    from demos.industrial_packaging.packaging_cell_demo import make_host_tools
 
     issuers = sc.Issuers.generate()
     profile = sc.build_profile(issuers)

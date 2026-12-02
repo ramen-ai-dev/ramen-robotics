@@ -7,7 +7,7 @@
 | Status | Implemented (v1 reference module). Real PLC, MES and OPC UA `StateProvider` adapters are open for contributors |
 | Builds on | `ramen_robotics.gate` (dispatch, audit trail, `verify_audit_file`), `ramen_foundry.Ed25519TokenVerifier` |
 | Anchors | ISO 10218-2:2025; Regulation (EU) 2023/1230 |
-| Reference demo | `demos/stage2_industrial_packaging/packaging_cell_demo.py` |
+| Reference demo | `demos/industrial_packaging/packaging_cell_demo.py` |
 
 ## Problem
 
@@ -109,7 +109,7 @@ the integrity.
 3. `export_dossier` refuses trial receipts by default and any line that fails verification, and
    the manifest digests match the files. *(Met, including tamper tests.)*
 4. A worked example maps each dossier field to the record it supports. *(Met:
-   `demos/stage2_industrial_packaging/README.md`.)*
+   `demos/industrial_packaging/README.md`.)*
 
 ## Open for contributors
 

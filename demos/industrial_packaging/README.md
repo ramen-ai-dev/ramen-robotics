@@ -15,11 +15,11 @@ and safety PLC, which stay authoritative.
 
 ```bash
 pip install -e .
-python demos/stage2_industrial_packaging/packaging_cell_demo.py                 # rows 1-6, no request
-python demos/stage2_industrial_packaging/packaging_cell_demo.py --trial         # rows 1-9, 3 trial calls
-python demos/stage2_industrial_packaging/packaging_cell_demo.py --trial --dossier out/dossier
-python demos/stage2_industrial_packaging/packaging_cell_demo.py --trial --dossier out/dossier --allow-trial-dossier
-RAMEN_API_KEY=... python demos/stage2_industrial_packaging/packaging_cell_demo.py --dossier out/dossier
+python demos/industrial_packaging/packaging_cell_demo.py                 # rows 1-6, no request
+python demos/industrial_packaging/packaging_cell_demo.py --trial         # rows 1-9, 3 trial calls
+python demos/industrial_packaging/packaging_cell_demo.py --trial --dossier out/dossier
+python demos/industrial_packaging/packaging_cell_demo.py --trial --dossier out/dossier --allow-trial-dossier
+RAMEN_API_KEY=... python demos/industrial_packaging/packaging_cell_demo.py --dossier out/dossier
 ```
 
 Access: `--trial` is keyless and accepts all seven ramen ai bundles. Keyed runs against
@@ -55,7 +55,7 @@ skips the remaining live rows and exits 0.
 
 ## Output files
 
-Each run writes to `out/stage2_packaging/<UTC time>/` (or `--run-dir`):
+Each run writes to `out/packaging_cell/<UTC time>/` (or `--run-dir`):
 
 | File | Contents |
 |---|---|
@@ -108,9 +108,9 @@ steering directive and the Schema V5 receipt. The tamper-evident audit trail at 
 shows the hash-chained journal and the receipts, and exports and re-verifies the dossier.
 
 ```bash
-python demos/stage2_industrial_packaging/workcell_monitor.py --open                 # --local (default), 0 requests
-python demos/stage2_industrial_packaging/workcell_monitor.py --trial --open         # rows 7-9 live on click, keyless
-RAMEN_API_KEY=... python demos/stage2_industrial_packaging/workcell_monitor.py --keyed --open
+python demos/industrial_packaging/workcell_monitor.py --open                 # --local (default), 0 requests
+python demos/industrial_packaging/workcell_monitor.py --trial --open         # rows 7-9 live on click, keyless
+RAMEN_API_KEY=... python demos/industrial_packaging/workcell_monitor.py --keyed --open
 ```
 
 | Mode | Rows 1-6 | Rows 7-9 | Dossier |
@@ -127,7 +127,7 @@ as Layer 2 (live ramen ai evaluation with signed receipts). Auto-play runs rows 
 pauses before each live row, so every live evaluation is an explicit click. In `--trial` and
 `--keyed` mode, **Run all 9 (3 live calls)** runs every remaining row in order with pauses
 between steps; it is disabled in `--local` mode. Each row runs once per run; **New run** starts over with fresh issuers, a new
-configuration hash and a new run directory under `out/stage2_hmi/` (or `--run-dir`). Each
+configuration hash and a new run directory under `out/packaging_hmi/` (or `--run-dir`). Each
 export goes to a new `dossier-NN` directory inside the run directory.
 
 Other options: `--port` (default 8765, `0` picks a free port), `--open`, `--allow-trial-dossier`.

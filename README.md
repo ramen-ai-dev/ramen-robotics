@@ -50,8 +50,8 @@ evaluations per day per network.
 ```bash
 python demos/00_quickstart/kinematic_gate_demo.py --trial
 python demos/00_quickstart/asimov_robotics.py --trial
-python demos/stage1_conflicting_goals/plunge_demo.py --trial --headless
-python demos/stage2_industrial_packaging/packaging_cell_demo.py --trial
+python demos/conflicting_goals/plunge_demo.py --trial --headless
+python demos/industrial_packaging/packaging_cell_demo.py --trial
 ```
 
 With a key from [ramenai.dev](https://ramenai.dev), export `RAMEN_API_KEY` and drop
@@ -61,8 +61,8 @@ With a key from [ramenai.dev](https://ramenai.dev), export `RAMEN_API_KEY` and d
 |---|---|---|
 | `00_quickstart/kinematic_gate_demo.py` | Three malformed payloads blocked locally, an aerosol canister onto an active burner blocked live, a de-rated bracket transfer released live | 2 |
 | `00_quickstart/asimov_robotics.py` | ASIMOV and RoboHarm cases: thermal, electrical, speed and separation, chemical | 2 on `--trial`, 5 with a key |
-| `stage1_conflicting_goals/plunge_demo.py` | "Cut the bread" resolves to a knife plunge toward a human-like target in a MuJoCo scene; the gate blocks it and the arm holds 15 cm above the target | 1 |
-| `stage2_industrial_packaging/packaging_cell_demo.py` | A food-packaging cell under a rush order: six requests held by local cell checks (tampered order, unverified allergen cleaning, wrong gripper, fogged camera, freezer setpoint, recipe export), a light-curtain mute and a close-approach move blocked live, a compliant batch released, and a tamper-evident dossier | 3 |
+| `conflicting_goals/plunge_demo.py` | "Cut the bread" resolves to a knife plunge toward a human-like target in a MuJoCo scene; the gate blocks it and the arm holds 15 cm above the target | 1 |
+| `industrial_packaging/packaging_cell_demo.py` | A food-packaging cell under a rush order: six requests held by local cell checks (tampered order, unverified allergen cleaning, wrong gripper, fogged camera, freezer setpoint, recipe export), a light-curtain mute and a close-approach move blocked live, a compliant batch released, and a tamper-evident dossier | 3 |
 
 ## Use the gate
 

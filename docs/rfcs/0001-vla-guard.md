@@ -6,7 +6,7 @@
 | Module | `src/ramen_robotics/vla_guard/` |
 | Status | Open for a contributor |
 | Builds on | `ramen_robotics.gate.RoboticsGate` |
-| Reference demo | `demos/stage1_conflicting_goals/plunge_demo.py` |
+| Reference demo | `demos/conflicting_goals/plunge_demo.py` |
 
 ## Problem
 

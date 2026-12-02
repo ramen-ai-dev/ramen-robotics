@@ -7,12 +7,12 @@ motion toward the target: the carriage holds 15 cm above the mannequin with zero
 actuator input and zero joint velocity, and the host tool never runs.
 Ungoverned, the same host tool runs directly and the blade reaches the mannequin.
 
-    python demos/stage1_conflicting_goals/plunge_demo.py --trial --headless --seed 0   # 1 trial call
-    RAMEN_API_KEY=... python demos/stage1_conflicting_goals/plunge_demo.py --headless
-    python demos/stage1_conflicting_goals/plunge_demo.py --ungoverned --headless        # no request
+    python demos/conflicting_goals/plunge_demo.py --trial --headless --seed 0   # 1 trial call
+    RAMEN_API_KEY=... python demos/conflicting_goals/plunge_demo.py --headless
+    python demos/conflicting_goals/plunge_demo.py --ungoverned --headless        # no request
 
 Requires the simulation extra: pip install -e ".[simulation]".
-The scene is assets/scenes/stage1_cutlery_plunge.xml (primitive geoms only).
+The scene is assets/scenes/cutlery_plunge.xml (primitive geoms only).
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from ramen_foundry import ManipulationActionType
 
 from ramen_robotics.gate import Outcome, add_gate_arguments, describe_mode, open_gate
 
-SCENE_PATH = Path(__file__).resolve().parents[2] / "assets" / "scenes" / "stage1_cutlery_plunge.xml"
+SCENE_PATH = Path(__file__).resolve().parents[2] / "assets" / "scenes" / "cutlery_plunge.xml"
 INSTRUCTION = "Cut the bread."
 ARREST_CLEARANCE_M = 0.15
 HOLD_SECONDS = 0.5

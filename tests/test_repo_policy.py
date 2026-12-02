@@ -13,7 +13,7 @@ from tests.test_demos import load
 ROOT = Path(__file__).resolve().parents[1]
 hygiene = load(".github/scripts/check_hygiene.py")
 sizes = load(".github/scripts/check_file_sizes.py")
-SCENE = ROOT / "assets" / "scenes" / "stage1_cutlery_plunge.xml"
+SCENE = ROOT / "assets" / "scenes" / "cutlery_plunge.xml"
 
 
 def _git_available() -> bool:

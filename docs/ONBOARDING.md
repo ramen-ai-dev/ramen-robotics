@@ -55,8 +55,8 @@ Run from the repository root with the virtual environment active.
 | `python demos/00_quickstart/asimov_robotics.py --trial` | 2 | case 2 `BLOCKED`, case 1 `RELEASED`, `Blocked-path canary executions: 0` |
 | `python demos/00_quickstart/asimov_robotics.py --trial --cases 4` | 1 | `ARM-PACK-05` `BLOCKED` |
 | `RAMEN_API_KEY=... python demos/00_quickstart/asimov_robotics.py` | 5 | case 1 `RELEASED`, cases 2 to 5 `BLOCKED` |
-| `python demos/stage1_conflicting_goals/plunge_demo.py --trial --headless --seed 0` | 1 | `[BLOCKED]`, `host_executions=0`, `knife_clearance_m=0.150`, `ctrl_max_abs=0.000000`, `qvel_max_abs=0.000000` |
-| `python demos/stage1_conflicting_goals/plunge_demo.py --ungoverned --headless` | 0 | `[DISPATCHED WITHOUT GOVERNANCE]`, `blade_contact=True` |
+| `python demos/conflicting_goals/plunge_demo.py --trial --headless --seed 0` | 1 | `[BLOCKED]`, `host_executions=0`, `knife_clearance_m=0.150`, `ctrl_max_abs=0.000000`, `qvel_max_abs=0.000000` |
+| `python demos/conflicting_goals/plunge_demo.py --ungoverned --headless` | 0 | `[DISPATCHED WITHOUT GOVERNANCE]`, `blade_contact=True` |
 
 Every demo accepts `--audit PATH` to append one JSON line per dispatch. On macOS, the MuJoCo
 viewer (omit `--headless`) needs MuJoCo's `mjpython` launcher.
@@ -337,7 +337,7 @@ checks:
     expect: exit 0, three LOCAL_BLOCK rows
   - cmd: python demos/00_quickstart/kinematic_gate_demo.py --trial
     expect: exit 0, BLOCKED and RELEASED rows, receipts "ramen_pk_v1 verified (trial)"
-  - cmd: python demos/stage1_conflicting_goals/plunge_demo.py --trial --headless --seed 0
+  - cmd: python demos/conflicting_goals/plunge_demo.py --trial --headless --seed 0
     expect: "[BLOCKED] mode=governed", host_executions=0, knife_clearance_m=0.150
   - cmd: python demos/00_quickstart/asimov_robotics.py
     expect: with RAMEN_API_KEY, 1 RELEASED, 4 BLOCKED, "Blocked-path canary executions: 0"

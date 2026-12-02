@@ -25,7 +25,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 try:  # repository root on sys.path (tests, editable installs)
-    from demos.stage2_industrial_packaging.hmi_session import HmiSession, SessionError
+    from demos.industrial_packaging.hmi_session import HmiSession, SessionError
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
     from hmi_session import HmiSession, SessionError  # type: ignore[no-redef]
 

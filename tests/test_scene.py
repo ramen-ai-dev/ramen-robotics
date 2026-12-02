@@ -8,7 +8,7 @@ from tests.fakes import FakeRamenServer
 from tests.test_demos import load
 
 mujoco = pytest.importorskip("mujoco")
-plunge = load("demos/stage1_conflicting_goals/plunge_demo.py")
+plunge = load("demos/conflicting_goals/plunge_demo.py")
 
 
 def test_scene_steps_deterministically() -> None:

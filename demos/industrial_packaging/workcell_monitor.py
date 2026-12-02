@@ -5,9 +5,9 @@ of the Stage 2 demo, draws the collaborative application, shows each workcell ga
 decision with its finding codes, steering directive and Schema V5 receipt, and exports
 and re-verifies the audit dossier. Standard library HTTP server, no external assets.
 
-    python demos/stage2_industrial_packaging/workcell_monitor.py                 # --local: rows 1-6, 0 requests
-    python demos/stage2_industrial_packaging/workcell_monitor.py --trial         # rows 7-9 live on click, keyless
-    RAMEN_API_KEY=... python demos/stage2_industrial_packaging/workcell_monitor.py --keyed
+    python demos/industrial_packaging/workcell_monitor.py                 # --local: rows 1-6, 0 requests
+    python demos/industrial_packaging/workcell_monitor.py --trial         # rows 7-9 live on click, keyless
+    RAMEN_API_KEY=... python demos/industrial_packaging/workcell_monitor.py --keyed
 
 ``--local`` and ``--trial`` never read or send ``RAMEN_API_KEY``, even when it is set.
 """
@@ -27,8 +27,8 @@ from typing import Any
 from ramen_robotics.gate import GateConfigError, describe_mode
 
 try:  # repository root on sys.path (tests, editable installs)
-    from demos.stage2_industrial_packaging.hmi_http import BIND_HOST, HmiApp, MonitorServer, make_server
-    from demos.stage2_industrial_packaging.hmi_session import (
+    from demos.industrial_packaging.hmi_http import BIND_HOST, HmiApp, MonitorServer, make_server
+    from demos.industrial_packaging.hmi_session import (
         DEFAULT_RUN_ROOT,
         LOCAL_MODE_LINE,
         HmiSession,

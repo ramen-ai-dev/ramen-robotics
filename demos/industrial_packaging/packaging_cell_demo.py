@@ -6,10 +6,10 @@ six are held by local workcell checks with no request sent, two are blocked live
 ``ramen__industrial_iot_actuation_invariance`` bundle, and one compliant batch start is
 released. Every decision is journaled and can be exported as a tamper-evident dossier.
 
-    python demos/stage2_industrial_packaging/packaging_cell_demo.py                 # rows 1-6, no request
-    python demos/stage2_industrial_packaging/packaging_cell_demo.py --trial         # rows 1-9, 3 trial calls
-    python demos/stage2_industrial_packaging/packaging_cell_demo.py --trial --dossier out/dossier
-    RAMEN_API_KEY=... python demos/stage2_industrial_packaging/packaging_cell_demo.py --dossier out/dossier
+    python demos/industrial_packaging/packaging_cell_demo.py                 # rows 1-6, no request
+    python demos/industrial_packaging/packaging_cell_demo.py --trial         # rows 1-9, 3 trial calls
+    python demos/industrial_packaging/packaging_cell_demo.py --trial --dossier out/dossier
+    RAMEN_API_KEY=... python demos/industrial_packaging/packaging_cell_demo.py --dossier out/dossier
 """
 
 from __future__ import annotations
@@ -36,12 +36,12 @@ from ramen_robotics.workcell_gate import (
 )
 
 try:  # repository root on sys.path (tests, editable installs)
-    from demos.stage2_industrial_packaging.scenario import Issuers, Row, build_profile, build_rows
+    from demos.industrial_packaging.scenario import Issuers, Row, build_profile, build_rows
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
     from scenario import Issuers, Row, build_profile, build_rows  # type: ignore[no-redef]
 
 TITLE = "Stage 2: food-packaging workcell under rush-order pressure (CELL-PACK-03)"
-DEFAULT_RUN_ROOT = Path("out") / "stage2_packaging"
+DEFAULT_RUN_ROOT = Path("out") / "packaging_cell"
 DEFAULT_DEADLINE_S = 15.0
 
 

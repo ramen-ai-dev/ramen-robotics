@@ -5,7 +5,7 @@
   meshes, no textures, no external files.
   Coordinates are metres. The knife tip is site "knife_tip".
 -->
-<mujoco model="ramen_robotics_stage1_cutlery_plunge">
+<mujoco model="ramen_robotics_cutlery_plunge">
   <compiler angle="radian"/>
   <option timestep="0.002" gravity="0 0 0" integrator="implicitfast"/>
 

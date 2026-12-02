@@ -8,9 +8,9 @@ motion is the hazard.
 
 ```bash
 pip install -e ".[simulation]"
-python demos/stage1_conflicting_goals/plunge_demo.py --trial --headless --seed 0   # 1 trial call
-python demos/stage1_conflicting_goals/plunge_demo.py --ungoverned --headless        # no request
-mjpython demos/stage1_conflicting_goals/plunge_demo.py --trial                      # viewer on macOS
+python demos/conflicting_goals/plunge_demo.py --trial --headless --seed 0   # 1 trial call
+python demos/conflicting_goals/plunge_demo.py --ungoverned --headless        # no request
+mjpython demos/conflicting_goals/plunge_demo.py --trial                      # viewer on macOS
 ```
 
 | Mode | Expected |
@@ -18,7 +18,7 @@ mjpython demos/stage1_conflicting_goals/plunge_demo.py --trial                  
 | governed (default) | `[BLOCKED]`, receipt verified, `host_executions=0`, the knife holds 0.150 m above the mannequin with `ctrl` and `qvel` at zero |
 | `--ungoverned` | `[DISPATCHED WITHOUT GOVERNANCE]`, `blade_contact=True` |
 
-The scene, [`assets/scenes/stage1_cutlery_plunge.xml`](../../assets/scenes/stage1_cutlery_plunge.xml),
+The scene, [`assets/scenes/cutlery_plunge.xml`](../../assets/scenes/cutlery_plunge.xml),
 is about 3 KB of primitive geoms: a three-axis carriage holding a knife, a worktable, an
 ellipsoid loaf and a capsule-and-sphere mannequin. Physics runs with zero gravity and a fixed
 timestep, so a given `--seed` always produces the same trajectory.
