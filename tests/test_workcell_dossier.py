@@ -195,10 +195,15 @@ def test_period_export_anchors_mid_chain(tmp_path: Path) -> None:
     run = run_rows(tmp_path)
     entries = read_entries(run.journal)
     since = datetime.fromisoformat(entries[6]["timestamp"])
+    # Journal timestamps have millisecond resolution, so earlier entries recorded in the same
+    # millisecond as entry 7 are inside the period too. Derive the expected set from the records.
+    expected = [e["seq"] for e in entries if datetime.fromisoformat(e["timestamp"]) >= since]
+    assert 7 in expected and expected[-1] == len(entries)
     out = export(run, since=since)
     manifest = json.loads((out / "manifest.json").read_text())
     exported = read_entries(out / "interventions.jsonl")
-    assert exported[0]["seq"] >= 7 - 1  # millisecond timestamps may include a neighbour
+    assert [e["seq"] for e in exported] == expected
+    assert exported[0]["seq"] <= 7
     assert manifest["chain"]["anchor_prev_sha256"] == exported[0]["prev_sha256"]
     assert verify_dossier(out) == []
 
