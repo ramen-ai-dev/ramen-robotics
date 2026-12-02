@@ -24,6 +24,16 @@ that contributors design and own. This file covers the rules every pull request 
    `ARM-`.
 6. **Brand names in prose** are lowercase: ramen ai, ramen foundry, ramen robotics. The
    hyphenated forms appear only in package names, the repository slug and URLs.
+7. **Neutral branch names.** Name a branch `<type>/<topic>`, for example `feat/ros2-bridge`
+   or `fix/receipt-check`. The topic describes the behavior. No branch, path, identifier,
+   comment or document names a person, a partner or a customer.
+8. **The process environment is the only credential source.** Read `RAMEN_API_KEY` and other
+   settings from the environment. Do not auto-load `.env` files and do not add
+   `python-dotenv` or a similar loader. `check_hygiene.py` rejects both.
+9. **Protected files need an RFC.** Changes to `src/ramen_robotics/gate/`, `.github/`,
+   `pyproject.toml` dependency bounds, `LICENSE`, `NOTICE` and `tests/conftest.py` go through
+   an accepted RFC or an issue the maintainers approved first. Policy definitions do not live
+   in this repository; refer to a policy bundle by its public slug.
 
 ## Development setup
 

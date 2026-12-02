@@ -47,10 +47,34 @@ def test_hygiene_flags_planted_violations(tmp_path: Path) -> None:
         _write(tmp_path, "e.md", "Simulation, " + "no hardware.\n"),
         _write(tmp_path, "AGENTS.md", "notes\n"),
         _write(tmp_path, "f.env.example", 'RAMEN_API_KEY="' + "x" * 12 + '"\n'),
+        _write(tmp_path, "g.py", "from " + "dotenv import load_dotenv\n"),
+        _write(tmp_path, "h.py", "import os\nload_" + "dotenv()\n"),
+        _write(tmp_path, "pyproject.toml", 'dependencies = ["python-' + 'dotenv>=1.0"]\n'),
+        _write(tmp_path, "requirements-dev.txt", "python-" + "dotenv\n"),
     ]
     findings = hygiene.scan(tmp_path, files)
-    for name in ("a.py", "b.py", "c.py", "d.md", "e.md", "AGENTS.md", "f.env.example"):
+    for name in (
+        "a.py",
+        "b.py",
+        "c.py",
+        "d.md",
+        "e.md",
+        "AGENTS.md",
+        "f.env.example",
+        "g.py",
+        "h.py",
+        "pyproject.toml",
+        "requirements-dev.txt",
+    ):
         assert any(finding.startswith(name) for finding in findings), name
+
+
+def test_hygiene_allows_prose_about_dotenv(tmp_path: Path) -> None:
+    files = [
+        _write(tmp_path, "ok.md", "Do not add python-dotenv or load .env files.\n"),
+        _write(tmp_path, "ok.py", "value = os.environ.get('RAMEN_API_KEY')\n"),
+    ]
+    assert hygiene.scan(tmp_path, files) == []
 
 
 def test_hygiene_allows_placeholders(tmp_path: Path) -> None:

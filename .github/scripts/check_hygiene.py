@@ -39,6 +39,13 @@ CORE_DEFINITION = re.compile(
     re.MULTILINE,
 )
 
+# Credentials come from the process environment only: no dotenv loaders in code or dependencies.
+DOTENV_CODE = re.compile(
+    r"^\s*(?:import\s+dotenv\b|from\s+dotenv\b|.*\b(?:load_dotenv|dotenv_values|find_dotenv)\s*\()",
+    re.MULTILINE,
+)
+DOTENV_DEPENDENCY = re.compile(r"(?i)^\s*[\"']?python-dotenv\b|[\"']python-dotenv\b", re.MULTILINE)
+DEPENDENCY_FILES = frozenset({"pyproject.toml", "setup.py", "setup.cfg", "tox.ini", "Pipfile"})
 # Repositories carry no agent instruction files.
 FORBIDDEN_NAMES = frozenset({"agents.md", "claude.md", ".cursorrules"})
 
@@ -82,6 +89,16 @@ def scan(root: Path, files: Iterable[str]) -> list[str]:
             for match in CORE_DEFINITION.finditer(text):
                 findings.append(
                     f"{name}:{_line(text, match.start())}: re-defines a ramen foundry or ramen-ai-core symbol; import it"
+                )
+        if name.endswith(".py") and not name.startswith(".github/scripts/"):
+            for match in DOTENV_CODE.finditer(text):
+                findings.append(
+                    f"{name}:{_line(text, match.start())}: .env auto-loading; read the process environment only"
+                )
+        if Path(name).name in DEPENDENCY_FILES or Path(name).name.startswith("requirements"):
+            for match in DOTENV_DEPENDENCY.finditer(text):
+                findings.append(
+                    f"{name}:{_line(text, match.start())}: python-dotenv dependency; read the process environment only"
                 )
         if name.endswith(".md"):
             for match in BRAND_PATTERN.finditer(text):
