@@ -21,22 +21,24 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, Protocol, cast
+from typing import Any, Protocol
 
 from langchain_core.tools import BaseTool
 from ramen_ai import RamenClient, TrialLimitError
-from ramen_foundry import IndustrialAutomationAgent, TrialComplianceClient, manipulation_payload_problem
+from ramen_foundry import TrialComplianceClient
 from ramen_foundry.trial import describe_trial_limit
 
 from .audit import AuditTrail
 from .config import GateConfig, GateConfigError, resolve_config
+from .engine import MANIPULATION_TOOL_NAME, build_engine
 from .hold import HoldSignal, ReleaseGuard
+from .policy import GatePolicy
 from .receipts import ReceiptClass, extract_receipt, receipt_class, receipt_problem
 from .scrub import scrub
 
 logger = logging.getLogger("ramen_robotics.gate")
 
-MANIPULATION_TOOL_NAME = "dispatch_manipulation"
+__all__ = ["MANIPULATION_TOOL_NAME", "GateDecision", "GateUnavailableError", "Outcome", "RoboticsGate"]
 
 
 class Outcome(str, Enum):
@@ -69,6 +71,7 @@ class GateDecision:
     receipt_class: ReceiptClass | None = None
     receipt_verified: bool = False
     latency_ms: float = 0.0
+    bundle_ids: tuple[str, ...] = ()
 
     @property
     def hold(self) -> bool:
@@ -133,10 +136,11 @@ class RoboticsGate:
     """Govern ``dispatch_manipulation`` (and the other industrial tools) before they reach a controller.
 
     Build one with :meth:`from_env` or pass a resolved :class:`GateConfig`. ``tools``
-    maps tool names to the host's LangChain tools; names must be a subset of
-    ``dispatch_manipulation``, ``adjust_plc_setpoint`` and ``mutate_safety_parameter``.
-    ``client`` injects an ``evaluate_compliance`` client (tests, custom transports);
-    otherwise the gate builds and owns one from ``config``.
+    maps tool names to the host's LangChain tools. With the default ``policy`` the names
+    must be a subset of ``dispatch_manipulation``, ``adjust_plc_setpoint`` and
+    ``mutate_safety_parameter``; a custom :class:`GatePolicy` names its own bundles and
+    tools (RFC 0005). ``client`` injects an ``evaluate_compliance`` client (tests, custom
+    transports); otherwise the gate builds and owns one from ``config``.
     """
 
     def __init__(
@@ -149,8 +153,12 @@ class RoboticsGate:
         client: ComplianceClient | None = None,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
+        policy: GatePolicy | None = None,
     ) -> None:
         self.config = config
+        self._policy = policy if policy is not None else GatePolicy.industrial()
+        if config.mode == "trial" and len(self._policy.bundle_ids) != 1:
+            raise GateConfigError("the keyless trial evaluates exactly one bundle per request")
         self._public_keys = dict(public_keys) if public_keys is not None else None
         self._clock = clock
         self._sleep = sleep
@@ -174,7 +182,7 @@ class RoboticsGate:
             )
             for name, tool in tools.items()
         }
-        self._agent = IndustrialAutomationAgent(client=cast(RamenClient, self._recorder), tools=wrapped)
+        self._engine = build_engine(self._policy, self._recorder, wrapped, self._public_keys)
 
     @classmethod
     def from_env(
@@ -189,6 +197,7 @@ class RoboticsGate:
         allow_custom_base_url: bool | None = None,
         audit_path: str | None = None,
         public_keys: Mapping[str, str] | None = None,
+        policy: GatePolicy | None = None,
     ) -> RoboticsGate:
         """Resolve the mode from ``RAMEN_API_KEY``, ``trial`` and ``RAMEN_BASE_URL``; see :mod:`.config`."""
         config = resolve_config(
@@ -199,16 +208,19 @@ class RoboticsGate:
             deadline_s=deadline_s,
             min_interval_s=min_interval_s,
         )
-        return cls(tools, config=config, audit_path=audit_path, public_keys=public_keys)
+        return cls(tools, config=config, audit_path=audit_path, public_keys=public_keys, policy=policy)
 
     @property
     def mode(self) -> str:
         return self.config.mode
 
     @property
+    def policy(self) -> GatePolicy:
+        return self._policy
+
+    @property
     def tool_names(self) -> tuple[str, ...]:
-        names: tuple[str, ...] = self._agent.tool_names
-        return names
+        return self._engine.tool_names
 
     @property
     def trial_quota(self) -> Mapping[str, int]:
@@ -242,9 +254,7 @@ class RoboticsGate:
         """Evaluate one resolved tool call and release it to the host tool only on a verified ALLOW."""
         call_id = tool_call_id or f"{tool_name}-direct"
         with self._lock:
-            local_problem = (
-                manipulation_payload_problem(payload) if tool_name == MANIPULATION_TOOL_NAME else None
-            )
+            local_problem = self._engine.local_problem(tool_name, payload, self._secrets)
             if local_problem is None and self.config.mode != "local":
                 self._pace()
             started = self._clock()
@@ -254,11 +264,14 @@ class RoboticsGate:
             command_error: str | None = None
             output: str | None = None
             try:
-                command = self._agent.execute(tool_name, payload, tool_call_id=call_id)
-                update: Mapping[str, Any] = command.update or {}
-                command_error = update.get("governance_error")
-                messages = update.get("messages") or []
-                output = str(messages[0].content) if messages else None
+                if local_problem is not None and self._engine.preempts_on_local_problem:
+                    command_error = local_problem
+                else:
+                    command = self._engine.execute(tool_name, payload, call_id)
+                    update: Mapping[str, Any] = command.update or {}
+                    command_error = update.get("governance_error")
+                    messages = update.get("messages") or []
+                    output = str(messages[0].content) if messages else None
             except Exception as error:  # any failure here is a hold
                 command_error = f"gate could not run the dispatch: {error}"
             finally:
@@ -339,7 +352,12 @@ class RoboticsGate:
         output: str | None,
         latency_ms: float,
     ) -> GateDecision:
-        base: dict[str, Any] = {"tool_name": tool_name, "tool_call_id": call_id, "latency_ms": latency_ms}
+        base: dict[str, Any] = {
+            "tool_name": tool_name,
+            "tool_call_id": call_id,
+            "latency_ms": latency_ms,
+            "bundle_ids": self._policy.bundle_ids,
+        }
         if capture is not None and capture.verdict is not None:
             verdict = capture.verdict
             allowed = verdict.get("allowed") is True
@@ -387,6 +405,8 @@ class RoboticsGate:
         record: dict[str, Any] = {
             "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
             "mode": self.config.mode,
+            "policy": self._policy.name,
+            "bundle_ids": list(self._policy.bundle_ids),
             "tool_name": decision.tool_name,
             "tool_call_id": decision.tool_call_id,
             "outcome": decision.outcome.value,

@@ -13,6 +13,7 @@ from .config import (
 )
 from .gate import GateDecision, GateUnavailableError, Outcome, RoboticsGate
 from .hold import HoldSignal, ReleaseGuard
+from .policy import GatePolicy, ToolSpec
 from .receipts import evaluated_text, receipt_class, receipt_problem
 from .scenarios import Scenario, ScenarioReport, ScenarioResult, format_report, run_scenarios
 from .scrub import REDACTED, ScrubbingFilter, scrub
@@ -27,6 +28,7 @@ __all__ = [
     "GateConfig",
     "GateConfigError",
     "GateDecision",
+    "GatePolicy",
     "GateUnavailableError",
     "HoldSignal",
     "Outcome",
@@ -36,6 +38,7 @@ __all__ = [
     "ScenarioReport",
     "ScenarioResult",
     "ScrubbingFilter",
+    "ToolSpec",
     "add_gate_arguments",
     "describe_mode",
     "evaluated_text",
