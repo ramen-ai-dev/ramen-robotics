@@ -30,10 +30,14 @@ def entry_digest(entry: Mapping[str, Any]) -> str:
 
 
 class WorkcellJournal:
-    """Append decisions to ``path``, resuming the chain if the file already has entries."""
+    """Append decisions to ``path``, resuming the chain if the file already has entries.
 
-    def __init__(self, path: str | os.PathLike[str]) -> None:
+    ``schema`` labels every entry; other modules that keep a hash-chained journal pass their own.
+    """
+
+    def __init__(self, path: str | os.PathLike[str], *, schema: str = JOURNAL_SCHEMA) -> None:
         self.path = Path(path)
+        self.schema = schema
         self._trail = AuditTrail(self.path)
         self._lock = threading.Lock()
         self._head, self._seq = GENESIS, 0
@@ -58,7 +62,7 @@ class WorkcellJournal:
         with self._lock:
             entry: dict[str, Any] = {
                 **record,
-                "schema": JOURNAL_SCHEMA,
+                "schema": self.schema,
                 "seq": self._seq + 1,
                 "prev_sha256": self._head,
             }
@@ -74,14 +78,16 @@ def read_entries(path: str | os.PathLike[str]) -> list[dict[str, Any]]:
         return [json.loads(line) for line in handle if line.strip()]
 
 
-def verify_chain(entries: Iterable[Mapping[str, Any]], *, anchor: str = GENESIS) -> list[str]:
+def verify_chain(
+    entries: Iterable[Mapping[str, Any]], *, anchor: str = GENESIS, schema: str = JOURNAL_SCHEMA
+) -> list[str]:
     """Return chain problems; an empty list means every entry links and hashes correctly."""
     problems: list[str] = []
     previous = anchor
     expected_seq: int | None = None
     for index, entry in enumerate(entries, start=1):
-        if entry.get("schema") != JOURNAL_SCHEMA:
-            problems.append(f"entry {index}: schema is not {JOURNAL_SCHEMA}")
+        if entry.get("schema") != schema:
+            problems.append(f"entry {index}: schema is not {schema}")
         if entry.get("prev_sha256") != previous:
             problems.append(f"entry {index}: prev_sha256 does not link to the previous entry")
         if entry.get("entry_sha256") != entry_digest(entry):

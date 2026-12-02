@@ -17,3 +17,4 @@ Each demo builds on `ramen_robotics.gate` and runs in three modes:
 | [`00_quickstart/`](00_quickstart/) | `asimov_robotics.py` | 2 by default, 1 per case with `--cases` |
 | [`conflicting_goals/`](conflicting_goals/) | `plunge_demo.py` (MuJoCo) | 1 |
 | [`industrial_packaging/`](industrial_packaging/) | `packaging_cell_demo.py` (workcell gate, dossier) | 3 |
+| [`ros2_amr_aisle_gate/`](ros2_amr_aisle_gate/) | `aisle_gate_demo.py` (navigation goal gate) | 4 per repeat, one bundle per request |

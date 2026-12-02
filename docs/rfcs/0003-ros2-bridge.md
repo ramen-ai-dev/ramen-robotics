@@ -4,7 +4,7 @@
 |---|---|
 | Stage | 3 |
 | Module | `src/ramen_robotics/ros2_bridge/` |
-| Status | Navigation gate accepted for implementation. MoveIt 2 mapping and the BehaviorTree precondition are open for a contributor |
+| Status | Navigation gate implemented (v1). MoveIt 2 mapping and the BehaviorTree precondition are open for a contributor |
 | Builds on | `ramen_robotics.gate.RoboticsGate` and gate policies (RFC 0005), `ramen_robotics.workcell_gate` journal and evidence checks |
 | Targets | ROS 2 Humble and Jazzy (rclpy), Nav2, MoveIt 2 `move_group`, BehaviorTree.CPP |
 
@@ -74,14 +74,14 @@ evaluation holds that goal only and does not latch the zone.
 
 1. **Action goal interceptor.** A proxy action server exposes the action name clients already
    use (remapped). A goal is mapped to a `NavGoal`, decided, and forwarded to the real server
-   only on `Outcome.RELEASED`. Cancel and feedback pass through. A hold rejects the goal and
+   only on `Outcome.RELEASED`. Cancel and feedback pass through. A hold aborts the goal and
    publishes the decision as JSON on a diagnostics topic.
 2. **BehaviorTree precondition.** A `ramen_robotics/CheckDispatch` service for a BehaviorTree
    condition node. Open for a contributor; not part of this module's first version.
 
 ```python
 class GoalMapper(Protocol):
-    def to_nav_goal(self, native_goal: Any) -> NavGoal: ...
+    def to_nav_goal(self, native_goal: Any, goal_id: str) -> NavGoal: ...
 
 
 class GoalForwarder(Protocol):
