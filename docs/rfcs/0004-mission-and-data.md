@@ -77,3 +77,5 @@ the episode text columns are evaluated.
 - The mission payload contract to propose to ramen foundry.
 - Which dataset formats to support first (for example LeRobot episode metadata).
 - Batch sizes and pacing for curation runs on the trial allowance.
+
+A module built on `RoboticsGate` gets the opt-in block candidate store (RFC 0006) with no extra constructor argument.

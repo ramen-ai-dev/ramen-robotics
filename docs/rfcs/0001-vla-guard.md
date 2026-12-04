@@ -104,3 +104,5 @@ class ChunkResult:
   a planner wrapper).
 - Whether clamping is ever allowed for force, or force violations always hold.
 - Mapping from the payload's scalar bounds to per-link speed limits.
+
+A module built on `RoboticsGate` gets the opt-in block candidate store (RFC 0006) with no extra constructor argument.

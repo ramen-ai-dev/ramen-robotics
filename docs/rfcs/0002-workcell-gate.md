@@ -4,7 +4,7 @@
 |---|---|
 | Stage | 2 |
 | Module | `src/ramen_robotics/workcell_gate/` |
-| Status | Implemented (v1 reference module). Real PLC, MES and OPC UA `StateProvider` adapters are open for contributors |
+| Status | Implemented (v1 reference module), generalized to an industry-neutral model (see Generic model). Real PLC, MES and OPC UA `StateProvider` adapters are open for contributors |
 | Builds on | `ramen_robotics.gate` (dispatch, audit trail, `verify_audit_file`), `ramen_foundry.Ed25519TokenVerifier` |
 | Anchors | ISO 10218-2:2025; Regulation (EU) 2023/1230 |
 | Reference demo | `demos/industrial_packaging/packaging_cell_demo.py` |
@@ -29,6 +29,31 @@ segments, PLC setpoint changes, safety-parameter changes and recipe exports. It 
 that perception systems report about themselves and does not process images, run in a servo
 loop, or replace any safety function; the cell's safety-rated devices and safety PLC stay
 authoritative.
+
+## Generic model
+
+The library names no single industry. Process, tooling and data-egress concepts are neutral,
+and domain rules are data or plugins that live with the demo that needs them.
+
+- `CellProfile` keeps the static cell facts and gains `tooling` (`ToolingSpec`: process id to
+  permitted tool ids), `issuers` (role to `{kid: public key hex}`, with the core roles
+  `work_order` and `key_evidence`) and `extensions` (namespaced, JSON-native mappings that
+  are part of `config_hash()`).
+- `CellSnapshot` carries `active_process_id`, `previous_process_id`, `mounted_tool_id`,
+  `evidence` (named opaque tokens, recorded only as digests) and `context`.
+- Requests are `BatchStart` (with `process_id`), `CellMotion`, `SetpointChange`,
+  `SafetyParameterChange` and `DataEgressRequest` (`subject_id`, `destination`, `fields`).
+- `Finding.code` is a string, so a domain plugin supplies its own string enum. The core codes
+  stay in `FindingCode`.
+- `WorkcellGate(..., extra_prechecks=...)` appends plugin checks after the defaults.
+  `ClearanceRecord` describes the claims a signed clearance binds.
+- `ProcessSetupCheck` holds a batch start whose process is not declared, is not the loaded
+  process, or whose mounted tool is not permitted for it.
+- A test scans every module in `src/ramen_robotics/workcell_gate/` for single-industry terms,
+  in code, comments and docstrings.
+
+The sections below describe the v1 behavior; where they name recipes, allergens or
+sanitation tokens, those are the packaging demo's plugin rules and data.
 
 ## Design (v1)
 
