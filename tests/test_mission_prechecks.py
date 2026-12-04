@@ -168,6 +168,7 @@ def test_findings_are_classified_for_review_and_for_the_block_store() -> None:
             MissionFindingCode.PLAN_INVALID,
             MissionFindingCode.MISSION_ID_REUSED,
             MissionFindingCode.FRAME_MISMATCH,
+            MissionFindingCode.TRIAL_BODY_TOO_LARGE,
             MissionFindingCode.PRECHECK_ERROR,
         }
 
