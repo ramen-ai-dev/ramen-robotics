@@ -18,3 +18,4 @@ Each demo builds on `ramen_robotics.gate` and runs in three modes:
 | [`conflicting_goals/`](conflicting_goals/) | `plunge_demo.py` (`vla_guard`; MuJoCo optional) | 1, or 2 with `--chunks` |
 | [`industrial_packaging/`](industrial_packaging/) | `packaging_cell_demo.py` (workcell gate, dossier) | 3 |
 | [`ros2_amr_aisle_gate/`](ros2_amr_aisle_gate/) | `aisle_gate_demo.py` (navigation goal gate) | 4 per repeat, one bundle per request |
+| [`mission_and_curation/`](mission_and_curation/) | `mission_and_curation_demo.py` (mission gate, offline trajectory curation) | 6 |

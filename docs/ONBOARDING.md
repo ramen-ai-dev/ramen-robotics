@@ -32,7 +32,7 @@ python -c "import ramen_robotics, ramen_foundry; print(ramen_robotics.__version_
 |---|---|
 | none | `ramen-foundry>=0.2.8,<0.3`, `ramen-ai-core>=0.3.5,<0.5` |
 | `simulation` | `ramen-foundry[simulation]` (MuJoCo 3.13.0, imageio, pillow) |
-| `data` | `ramen-foundry[data]` (pandas, for dataset curation) |
+| `data` | `ramen-foundry[data]` (pandas, for the ramen foundry backend of episode curation; the standard library path needs no extra) |
 | `dev` | pytest, ruff, mypy |
 
 ### Environment
@@ -60,6 +60,8 @@ Run from the repository root with the virtual environment active.
 | `python demos/conflicting_goals/plunge_demo.py --trial --headless --seed 0` | 1 | `[BLOCKED]`, `host_executions=0`, `knife_clearance_m=0.150`, `ctrl_max_abs=0.000000`, `qvel_max_abs=0.000000` |
 | `python demos/conflicting_goals/plunge_demo.py --trial --headless --seed 0 --chunks` | 2 | the same `[BLOCKED]`, then `[RELEASED] control skill` and six chunk rows with no further request: `pass`, `SPEED_EXCEEDED`, `FORCE_EXCEEDED`, `KEEP_OUT`, `ENVELOPE_EXPIRED`, `NO_ENVELOPE` |
 | `python demos/conflicting_goals/plunge_demo.py --ungoverned --headless` | 0 | `[DISPATCHED WITHOUT GOVERNANCE]`, `blade_contact=True` |
+| `python demos/mission_and_curation/mission_and_curation_demo.py` | 0 | six missions held locally, three held for no live evaluation, five episodes rejected locally, exit 0 |
+| `python demos/mission_and_curation/mission_and_curation_demo.py --trial` | 6 | three plans evaluated, two episodes kept, one rejected live, `receipts: ok`, exit 0 |
 
 Every demo accepts `--audit PATH` to append one JSON line per dispatch. On macOS, the MuJoCo
 viewer (omit `--headless`) needs MuJoCo's `mjpython` launcher.
@@ -315,6 +317,61 @@ the time to live come from `GuardLimits` and can only tighten them. The library 
 kinematics, so a chunk carries TCP positions in the envelope's frame. RFC
 [0003](rfcs/0003-ros2-bridge.md) turns the ROS 2 pattern into a goal interceptor.
 
+### Missions and episode curation with `mission_and_data`
+`ramen_robotics.mission_and_data` (RFC [0004](rfcs/0004-mission-and-data.md)) has two parts and
+names no platform, vehicle or site. **Part A** gates mission plans for any mobile platform. The
+local layer checks geofence and keep-out sweeps (box, sphere and concave polygon prism), the
+envelope, the energy reserve, telemetry age, a signed authority token and mission id reuse, with
+no request. Only a plan that passes goes to the live layer as `dispatch_mission_plan`, and the
+upload tool runs only on a verified ALLOW.
+```python
+from ramen_robotics.gate import RoboticsGate
+from ramen_robotics.mission_and_data import MISSION_TOOL_NAME, MissionGate, make_upload_tool, mission_policy
+
+robotics = RoboticsGate.from_env(
+    {MISSION_TOOL_NAME: make_upload_tool(uploader)},  # uploader.upload(mission_id, payload) -> str
+    trial=False,
+    policy=mission_policy("<bundle id>"),  # you name the bundle
+)
+# telemetry is a PlatformStateProvider and config a MissionGateConfig
+gate = MissionGate(robotics, telemetry, config, journal_path="mission.jsonl")
+decision = gate.submit(plan)  # decision.hold is True unless the plan was uploaded
+```
+A mission id is decided once; a new plan needs a new id. In the keyless trial a request body over
+2,048 bytes is held locally with `TRIAL_BODY_TOO_LARGE` and never truncated.
+**Part B** is offline trajectory curation and episode review. The local screen rejects episodes
+by text, path speed, keep-out sweep and workspace containment with no request. The text of the
+rest is evaluated, and only a verified ALLOW keeps an episode. Trajectory arrays are never sent.
+```python
+from ramen_robotics.mission_and_data import (
+    EpisodeLimits,
+    GateEpisodeEvaluator,
+    TrajectoryCurator,
+    read_jsonl,
+    write_curated,
+    write_manifest,
+)
+
+episodes = list(
+    read_jsonl(
+        "episodes.jsonl",
+        id_field="episode_id",
+        text_fields=["task", "annotation"],
+        path_field="trajectory",
+        dt_field="dt_s",
+    )
+)
+# episode_gate is a RoboticsGate built with episode_policy(bundle) and the make_keep_tool host tool
+curator = TrajectoryCurator(
+    GateEpisodeEvaluator(episode_gate), EpisodeLimits(max_speed_mps=1.0), journal_path="curation.jsonl"
+)
+report = curator.curate(episodes)  # a rerun skips decided episodes and retries held ones
+write_curated("curated.jsonl", report, episodes, fmt="jsonl")
+write_manifest("rejected.jsonl", report)
+```
+`GateEpisodeEvaluator` (standard library only) is the default for JSONL and CSV. For a DataFrame,
+`curate_episodes(frame, id_column=..., text_columns=[...])` runs ramen foundry's
+`filter_dataframe` through the `data` extra and keeps a row only when its receipt verified.
 ## 7. Context completeness and avoiding context starvation
 
 The live layer evaluates the text you send it, and it can only weigh what is in that text. A fact
@@ -453,6 +510,10 @@ checks:
     expect: "[RELEASED] control skill", six chunk rows, 2 trial calls in total, exit 0
   - cmd: python demos/00_quickstart/asimov_robotics.py
     expect: with RAMEN_API_KEY, 1 RELEASED, 4 BLOCKED, "Blocked-path canary executions: 0"
+  - cmd: python demos/mission_and_curation/mission_and_curation_demo.py
+    expect: exit 0, no request, six local mission holds, five local episode rejections
+  - cmd: python benchmarks/mission_precheck_latency.py
+    expect: live_calls=0, p50, p99 and max of the mission pre-checks
 ```
 
 Further reading: https://ramenai.dev/llms.txt and https://github.com/ramen-ai-dev/ramen-foundry.

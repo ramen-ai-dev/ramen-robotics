@@ -39,7 +39,7 @@ that contributors design and own. This file covers the rules every pull request 
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[simulation,dev]"
+pip install -e ".[simulation,data,dev]"
 python -m pytest -q
 ruff check . && ruff format --check . && mypy src
 python .github/scripts/check_hygiene.py

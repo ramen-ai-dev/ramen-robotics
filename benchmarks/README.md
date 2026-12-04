@@ -20,3 +20,10 @@ Open a *Demo proposal* issue to discuss a new benchmark.
 (7 joints, 50 steps, 8 keep-out volumes, 2 tracked humans). It makes no network call and no live
 call, and prints the median, p99 and maximum. The unit tests assert a median under 0.5 ms; the
 p99 target of 1 ms is reported here.
+
+## Mission pre-check latency
+
+`mission_precheck_latency.py` measures the `mission_and_data` Layer 1 checks on the reference plan
+shape (16 waypoints, nine keep-out volumes including a concave prism, a signed authority token
+verified on every call). It makes no network call and no live call, and prints the median, p99 and
+maximum. Pass `--assert-p99-ms 2.0` to check the 2 ms target.

@@ -150,6 +150,7 @@ storage with matching access controls. Demos take `--block-store PATH`. See
 | `src/ramen_robotics/gate/` | `RoboticsGate`, receipt checks, release guard, audit trail, scrubbing |
 | `src/ramen_robotics/vla_guard/` | `VlaGuard`: skill gate (System 2), local chunk filter (System 1), deferred hold records |
 | `src/ramen_robotics/workcell_gate/` | `WorkcellGate`: industry-neutral cell state contract, workcell pre-checks with a plugin hook, hash-chained journal, dossier exporter |
+| `src/ramen_robotics/mission_and_data/` | `MissionGate`: platform-neutral mission pre-checks and a gated upload; `TrajectoryCurator`: offline trajectory curation and episode review with a standard library path and an optional ramen foundry data path |
 | `demos/` | Runnable demos; each one builds on a module under `src/ramen_robotics/` |
 | `assets/scenes/` | Text-only MuJoCo scenes built from primitive geoms |
 | `benchmarks/` | Contributor benchmarks |
@@ -158,7 +159,7 @@ storage with matching access controls. Demos take `--block-store PATH`. See
 
 ## Roadmap
 
-The modules below are open for contributors. Each one has a design RFC and is built as a
+The modules below are open for contributors, or implemented as marked. Each one has a design RFC and is built as a
 new package under `src/ramen_robotics/`.
 
 | Stage | Module | RFC |
@@ -166,7 +167,7 @@ new package under `src/ramen_robotics/`.
 | 1 | `vla_guard` (v1 implemented, scene-neutral): System 2 skill gate that mints a time-bounded envelope only from a verified release, plus a System 1 local chunk filter for 30 to 200 Hz action chunks; proposal extraction from a VLA open | [0001](docs/rfcs/0001-vla-guard.md) |
 | 2 | `workcell_gate` (v1 implemented, industry-neutral): application and workcell checks anchored to ISO 10218-2:2025, tamper-evident dossiers for Regulation (EU) 2023/1230 traceability records; PLC, MES and OPC UA state adapters open | [0002](docs/rfcs/0002-workcell-gate.md) |
 | 3 | `ros2_bridge` (navigation gate implemented): zone-generic local checks, live evaluation and a Nav2 proxy action server adapter; MoveIt 2 mapping and BehaviorTree precondition open | [0003](docs/rfcs/0003-ros2-bridge.md) |
-| 4 | `mission_and_data`: platform-neutral mission gating and offline trajectory curation and episode review | [0004](docs/rfcs/0004-mission-and-data.md) |
+| 4 | `mission_and_data` (v1 implemented, platform-neutral): mission pre-checks and a gated upload for any mobile platform; offline trajectory curation and episode review with a standard library path and an optional ramen foundry data path | [0004](docs/rfcs/0004-mission-and-data.md) |
 | core | gate policies: custom bundles and tool sets for `RoboticsGate` | [0005](docs/rfcs/0005-gate-policies.md) |
 
 ## Contributing

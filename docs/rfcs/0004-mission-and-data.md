@@ -4,7 +4,7 @@
 |---|---|
 | Stage | 4 |
 | Module | `src/ramen_robotics/mission_and_data/` |
-| Status | Accepted |
+| Status | Implemented (v1) |
 | Builds on | `ramen_robotics.gate`, `ramen_robotics.vla_guard.geometry`, `ramen_robotics.workcell_gate` (journal and token check), `ramen_foundry.data` (`pip install -e ".[data]"`, optional) |
 
 This RFC covers two extensions that reuse the gate and the receipt trail. Neither names a
