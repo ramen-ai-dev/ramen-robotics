@@ -121,6 +121,28 @@ Trial receipts (`trial_<uuid>`) verify under the same pinned key, but they come 
 shared public allowance. `verify_audit_file` reports them unless you pass
 `allow_trial=True`, so an audit file built for compliance evidence needs a keyed run.
 
+### Block candidates (opt-in)
+
+By default the gate keeps nothing besides the optional audit file. Pass a block store to also
+keep each distinct block once, with an occurrence count, for offline review:
+
+```python
+from ramen_robotics.gate import RoboticsGate, SqliteBlockStore
+
+store = SqliteBlockStore("blocks/candidates.db")  # owner-only file and directory
+gate = RoboticsGate(tools, config=config, block_store=store)
+...
+store.export_candidates("blocks/candidates.jsonl")  # JSONL, one line per candidate
+```
+
+The store records verified BLOCK verdicts (layer 2) and local holds that modules report through
+`gate.record_local_block(...)` (layer 1). ALLOW payloads are never stored. Repeated and
+near-identical blocks (same fingerprint, Jaccard similarity of at least 0.80) increment
+`occurrence_count` on the first occurrence. Credentials and token-like values are redacted before
+anything is written. Argument values are otherwise stored as they were sent, so keep the file on
+storage with matching access controls. Demos take `--block-store PATH`. See
+[RFC 0006](docs/rfcs/0006-block-store.md).
+
 ## Repository layout
 
 | Path | Contents |

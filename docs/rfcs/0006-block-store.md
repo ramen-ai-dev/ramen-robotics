@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Stage | core |
-| Module | `src/ramen_robotics/gate/` (`block_store.py`, `sqlite_block_store.py`) |
+| Module | `src/ramen_robotics/gate/` (`block_store.py`, `sqlite_block_store.py`, `block_capture.py`) |
 | Status | Accepted for implementation |
 | Builds on | `ramen_robotics.gate.RoboticsGate`, `ramen_robotics.gate.scrub` |
 | Used by | RFC 0002 (`workcell_gate`), RFC 0003 (`ros2_bridge`), RFC 0001 and RFC 0004 once implemented |
@@ -88,6 +88,9 @@ Each line carries `schema` (`ramen-robotics.block-candidates/1`), `candidate_id`
 `occurrence_count`, `first_seen_at`, `last_seen_at`, `fingerprint` and `receipt_class`. Readers
 ignore unknown keys. `candidate_id` is a UUID derived from the fingerprint and the text hash,
 so it is stable across machines.
+
+`block_capture.py` builds the observations from gate results and keeps store problems from
+escaping; it is the only file that knows the gate's decision shape.
 
 ### Promotion to ramen foundry
 
