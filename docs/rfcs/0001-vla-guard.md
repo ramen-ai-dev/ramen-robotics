@@ -87,9 +87,11 @@ controller. With no valid unexpired envelope the filter holds: no motion.
   sphere and box, and at least the minimum separation from every tracked human;
 - joint positions stay inside limits with a margin.
 
-A failing chunk is replaced by a hold. Two opt-in clamps exist per envelope: speed (the step
-displacement is scaled down) and joint position (clipped). After a clamp the keep-out checks
-run again. Force, keep-out, separation, non-finite values, expiry and stale perception always
+A failing chunk is replaced by a hold. Two opt-in clamps exist per envelope. Speed: the chunk's
+step interval is stretched so the same path runs slower, and commanded speeds scale with it, so
+joints and TCP stay consistent. Joint position: clipped to the limits, with the TCP positions
+re-derived by a caller-supplied forward kinematics function; without one the chunk is held.
+After a clamp the checks run again. Force, keep-out, separation, non-finite values, expiry and stale perception always
 hold.
 
 The library does no forward kinematics. A chunk carries TCP positions in the envelope's frame;
