@@ -126,7 +126,7 @@ shared public allowance. `verify_audit_file` reports them unless you pass
 | Path | Contents |
 |---|---|
 | `src/ramen_robotics/gate/` | `RoboticsGate`, receipt checks, release guard, audit trail, scrubbing |
-| `src/ramen_robotics/workcell_gate/` | `WorkcellGate`: cell state contract, workcell pre-checks, hash-chained journal, dossier exporter |
+| `src/ramen_robotics/workcell_gate/` | `WorkcellGate`: industry-neutral cell state contract, workcell pre-checks with a plugin hook, hash-chained journal, dossier exporter |
 | `demos/` | Runnable demos; each one builds on a module under `src/ramen_robotics/` |
 | `assets/scenes/` | Text-only MuJoCo scenes built from primitive geoms |
 | `benchmarks/` | Contributor benchmarks |
@@ -141,7 +141,7 @@ new package under `src/ramen_robotics/`.
 | Stage | Module | RFC |
 |---|---|---|
 | 1 | `vla_guard`: System 2 VLM task and skill gate plus a System 1 local kinematic envelope filter over 30 to 200 Hz action chunks | [0001](docs/rfcs/0001-vla-guard.md) |
-| 2 | `workcell_gate` (v1 implemented): application and workcell checks anchored to ISO 10218-2:2025, tamper-evident dossiers for Regulation (EU) 2023/1230 traceability records; PLC, MES and OPC UA state adapters open | [0002](docs/rfcs/0002-workcell-gate.md) |
+| 2 | `workcell_gate` (v1 implemented, industry-neutral): application and workcell checks anchored to ISO 10218-2:2025, tamper-evident dossiers for Regulation (EU) 2023/1230 traceability records; PLC, MES and OPC UA state adapters open | [0002](docs/rfcs/0002-workcell-gate.md) |
 | 3 | `ros2_bridge` (navigation gate implemented): zone-generic local checks, live evaluation and a Nav2 proxy action server adapter; MoveIt 2 mapping and BehaviorTree precondition open | [0003](docs/rfcs/0003-ros2-bridge.md) |
 | 4 | `mission_and_data`: drone and AMR mission gating, trajectory dataset curation | [0004](docs/rfcs/0004-mission-and-data.md) |
 | core | gate policies: custom bundles and tool sets for `RoboticsGate` | [0005](docs/rfcs/0005-gate-policies.md) |

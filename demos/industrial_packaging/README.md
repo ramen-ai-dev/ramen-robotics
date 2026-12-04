@@ -13,6 +13,12 @@ and safety-parameter changes, roughly 0.01 to 5 Hz). It reads the health that vi
 sensing systems report about themselves and complements the cell's safety-rated devices
 and safety PLC, which stay authoritative.
 
+`workcell_gate` is industry-neutral. The food-packaging rules live in this folder:
+`packaging_rules.py` supplies the allergen changeover check as a plugin
+(`WorkcellGate(..., extra_prechecks=...)`), the allergen matrix travels in the profile's
+`extensions`, and `scenario.py` holds the gripper ids, the cold-storage envelope and the recipe
+egress rules as data.
+
 ```bash
 pip install -e .
 python demos/industrial_packaging/packaging_cell_demo.py                 # rows 1-6, no request
