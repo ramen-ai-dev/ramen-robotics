@@ -120,3 +120,6 @@ variable; the store is on only when a path or an object is passed.
 ## Out of scope
 
 Recording ALLOW payloads, remote stores, and any schema other than the one above.
+
+`vla_guard` (RFC 0001) records chunk-filter holds as layer 1 candidates through a deferred reporter, so
+the control path never waits on the store.

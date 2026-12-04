@@ -115,3 +115,5 @@ Python 3.10 to 3.13. A container test for the adapter lives outside `testpaths`.
   the demo documents a default.
 
 `ros2_bridge` can record local holds in the opt-in block candidate store through `RoboticsGate.record_local_block` (RFC 0006). The import paths it uses from `workcell_gate` are unchanged.
+
+`OperatingContext` moves to `ramen_robotics.gate` so other modules can use it; `ros2_bridge` still exports it under the same name.
