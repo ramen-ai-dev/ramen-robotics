@@ -13,3 +13,10 @@ Contributor benchmarks for gated robotics. A benchmark here:
 - runs offline in tests against `tests/fakes.py`.
 
 Open a *Demo proposal* issue to discuss a new benchmark.
+
+## Chunk filter latency
+
+`chunk_filter_latency.py` measures the `vla_guard` System 1 filter on the reference chunk shape
+(7 joints, 50 steps, 8 keep-out volumes, 2 tracked humans). It makes no network call and no live
+call, and prints the median, p99 and maximum. The unit tests assert a median under 0.5 ms; the
+p99 target of 1 ms is reported here.
