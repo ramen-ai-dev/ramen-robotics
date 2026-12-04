@@ -126,26 +126,32 @@ for another process would have to re-anchor its time to live at the receiver and
 ```python
 @dataclass(frozen=True)
 class SkillEnvelope:
-    envelope_id: str; skill_id: str
-    receipt_id: str; receipt_class: str; payload_sha256: str
+    envelope_id: str
+    skill_id: str
+    receipt_id: str
+    receipt_class: str
+    payload_sha256: str
     frame_id: str
     max_tcp_speed_mps: float
-    max_force: float            # the unit of the payload's commanded_force_nm (N·m)
+    max_force: float  # the unit of the payload's commanded_force_nm (N·m)
     min_human_separation_m: float
     keep_out: tuple[KeepOutSphere | KeepOutBox, ...]
     joint_limits: tuple[tuple[float, float], ...] | None
-    expires_at: float           # monotonic seconds
+    expires_at: float  # monotonic seconds
+
 
 class SkillGate:
     def release_skill(self, proposal: SkillProposal) -> SkillDecision: ...
 
+
 class ChunkFilter:
     def filter_chunk(self, chunk: ActionChunk, state: RobotState) -> ChunkResult: ...
+
 
 @dataclass(frozen=True)
 class ChunkResult:
     action: Literal["pass", "clamp", "hold"]
-    chunk: ActionChunk | None   # the chunk to send; None on a hold
+    chunk: ActionChunk | None  # the chunk to send; None on a hold
     violations: tuple[str, ...]
 ```
 
