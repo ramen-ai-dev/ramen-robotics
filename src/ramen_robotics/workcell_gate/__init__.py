@@ -18,12 +18,30 @@ from .dossier import (
 from .gate import WorkcellDecision, WorkcellGate
 from .issuer import EvidenceIssuer
 from .journal import JOURNAL_SCHEMA, WorkcellJournal, read_entries, verify_chain
-from .prechecks import Finding, FindingCode, Precheck, default_prechecks, run_prechecks
-from .profile import CellProfile, EgressPolicy, OperatingMode, PlcEnvelope, ProfileError, SpeedEnvelope
+from .prechecks import (
+    ClearanceRecord,
+    Finding,
+    FindingCode,
+    Precheck,
+    ProcessSetupCheck,
+    default_prechecks,
+    run_prechecks,
+)
+from .profile import (
+    ROLE_KEY_EVIDENCE,
+    ROLE_WORK_ORDER,
+    CellProfile,
+    EgressPolicy,
+    OperatingMode,
+    PlcEnvelope,
+    ProfileError,
+    SpeedEnvelope,
+    ToolingSpec,
+)
 from .requests import (
     BatchStart,
     CellMotion,
-    RecipeExport,
+    DataEgressRequest,
     SafetyParameterChange,
     SetpointChange,
     WorkcellRequest,
@@ -34,10 +52,14 @@ from .state import CellSnapshot, SensorReading, StateProvider, StaticStateProvid
 __all__ = [
     "DOSSIER_SCHEMA",
     "JOURNAL_SCHEMA",
+    "ROLE_KEY_EVIDENCE",
+    "ROLE_WORK_ORDER",
     "BatchStart",
     "CellMotion",
     "CellProfile",
     "CellSnapshot",
+    "ClearanceRecord",
+    "DataEgressRequest",
     "DossierError",
     "DossierManifest",
     "EgressPolicy",
@@ -47,14 +69,15 @@ __all__ = [
     "OperatingMode",
     "PlcEnvelope",
     "Precheck",
+    "ProcessSetupCheck",
     "ProfileError",
-    "RecipeExport",
     "SafetyParameterChange",
     "SensorReading",
     "SetpointChange",
     "SpeedEnvelope",
     "StateProvider",
     "StaticStateProvider",
+    "ToolingSpec",
     "WorkcellDecision",
     "WorkcellGate",
     "WorkcellJournal",

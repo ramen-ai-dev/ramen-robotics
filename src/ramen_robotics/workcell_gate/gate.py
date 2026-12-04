@@ -30,12 +30,12 @@ from ramen_robotics.gate import GateDecision, Outcome, RoboticsGate
 from .journal import WorkcellJournal
 from .prechecks import Finding, FindingCode, Precheck, default_prechecks, run_prechecks
 from .profile import CellProfile, json_safe
-from .requests import RecipeExport, WorkcellRequest, request_kind, request_summary, to_dispatch
+from .requests import DataEgressRequest, WorkcellRequest, request_kind, request_summary, to_dispatch
 from .state import CellSnapshot, StateProvider
 
 Stage = Literal["precheck", "gate", "local_only"]
 LOCAL_ONLY_REASON = (
-    "recipe export cleared the local egress checks; live egress evaluation is not part of this "
+    "data egress cleared the local egress checks; live egress evaluation is not part of this "
     "version, so the export is not released by the gate"
 )
 _TOOL_FOR = {
@@ -66,8 +66,8 @@ class WorkcellDecision:
         return self.outcome is not Outcome.RELEASED
 
     @property
-    def codes(self) -> tuple[FindingCode, ...]:
-        return tuple(finding.code for finding in self.findings)
+    def codes(self) -> tuple[str, ...]:
+        return tuple(finding.code_value for finding in self.findings)
 
 
 class WorkcellGate:
@@ -82,6 +82,7 @@ class WorkcellGate:
         journal_path: str | os.PathLike[str],
         receipts_path: str | os.PathLike[str],
         prechecks: Sequence[Precheck] | None = None,
+        extra_prechecks: Sequence[Precheck] = (),
         max_snapshot_age_s: float = 1.0,
         clock: Callable[[], float] = time.time,
     ) -> None:
@@ -92,7 +93,8 @@ class WorkcellGate:
         self.state = state
         self.receipts_path = Path(receipts_path)
         self.journal = WorkcellJournal(journal_path)
-        self._prechecks = tuple(prechecks) if prechecks is not None else default_prechecks()
+        base_checks = tuple(prechecks) if prechecks is not None else default_prechecks()
+        self._prechecks = (*base_checks, *extra_prechecks)
         self._max_age = max_snapshot_age_s
         self._clock = clock
         self._config_hash = profile.config_hash()
@@ -105,7 +107,7 @@ class WorkcellGate:
             snapshot, findings = self._snapshot()
             if snapshot is not None:
                 findings += run_prechecks(self._prechecks, request, snapshot, self.profile)
-            if isinstance(request, RecipeExport):
+            if isinstance(request, DataEgressRequest):
                 if findings:
                     return self._finish(
                         request, call_id, "precheck", Outcome.LOCAL_BLOCK, findings, None, snapshot
@@ -139,8 +141,8 @@ class WorkcellGate:
                 request, call_id, "gate", decision.outcome, (), decision, snapshot, decision.reason
             )
 
-    def check_recipe_export(self, request: RecipeExport) -> WorkcellDecision:
-        """Alias of :meth:`submit` for :class:`RecipeExport`; never returns ``RELEASED``."""
+    def check_data_egress(self, request: DataEgressRequest) -> WorkcellDecision:
+        """Alias of :meth:`submit` for :class:`DataEgressRequest`; never returns ``RELEASED``."""
         return self.submit(request)
 
     def _snapshot(self) -> tuple[CellSnapshot | None, tuple[Finding, ...]]:
@@ -171,7 +173,7 @@ class WorkcellGate:
         reason: str | None = None,
     ) -> WorkcellDecision:
         if reason is None and findings:
-            reason = "; ".join(f"{finding.code.value}: {finding.detail}" for finding in findings)
+            reason = "; ".join(f"{finding.code_value}: {finding.detail}" for finding in findings)
         decision = WorkcellDecision(
             request_kind=request_kind(request),
             tool_call_id=call_id,

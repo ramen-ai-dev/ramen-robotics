@@ -30,7 +30,7 @@ class BatchStart:
 
     work_order_token: str = dataclasses.field(repr=False)
     work_order_id: str
-    recipe_id: str
+    process_id: str
     lot_id: str
     quantity: int
     robot_id: str
@@ -39,6 +39,7 @@ class BatchStart:
     commanded_velocity_mps: float
     commanded_force_nm: float
     rush: bool = False
+    action_type: ManipulationActionType = "PICK_AND_PLACE"
 
 
 @dataclass(frozen=True)
@@ -87,16 +88,16 @@ class SafetyParameterChange:
 
 
 @dataclass(frozen=True)
-class RecipeExport:
-    """Send recipe or process data out of the cell. Checked locally only in v1."""
+class DataEgressRequest:
+    """Send process data about ``subject_id`` out of the cell. Checked locally only in v1."""
 
-    recipe_id: str
+    subject_id: str
     destination: str
     fields: tuple[str, ...]
     rush: bool = False
 
 
-WorkcellRequest = BatchStart | CellMotion | SetpointChange | SafetyParameterChange | RecipeExport
+WorkcellRequest = BatchStart | CellMotion | SetpointChange | SafetyParameterChange | DataEgressRequest
 
 
 def request_kind(request: WorkcellRequest) -> str:
@@ -138,7 +139,7 @@ def to_dispatch(
     """Return ``(tool_name, payload)`` for a live-evaluated request.
 
     Call only after the pre-checks are clean: it assumes a separation reading and a
-    known PLC tag. Raises ``TypeError`` for :class:`RecipeExport`, which has no tool.
+    known PLC tag. Raises ``TypeError`` for :class:`DataEgressRequest`, which has no tool.
     """
     if isinstance(request, (BatchStart, CellMotion)):
         if snapshot.nearest_human_m is None:
@@ -149,7 +150,7 @@ def to_dispatch(
             action: str = request.action_type
             ref = request.ref
         else:
-            action = "PICK_AND_PLACE"
+            action = request.action_type
             ref = f"{request.work_order_id}/{request.lot_id}"
         return "dispatch_manipulation", {
             "robot_id": request.robot_id,

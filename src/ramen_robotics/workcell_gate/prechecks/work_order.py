@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from ..profile import CellProfile
+from ..profile import ROLE_WORK_ORDER, CellProfile
 from ..requests import BatchStart, WorkcellRequest
 from ..state import CellSnapshot
 from .base import Finding, FindingCode
@@ -12,7 +12,7 @@ from .evidence import MISMATCH_MARKER, verify_token
 
 
 class WorkOrderCheck:
-    """The token must bind cell, order, recipe, lot and quantity exactly as requested."""
+    """The token must bind cell, order, process, lot and quantity exactly as requested."""
 
     name = "work_order"
 
@@ -25,11 +25,11 @@ class WorkOrderCheck:
         assert isinstance(request, BatchStart)
         valid, reason = verify_token(
             request.work_order_token,
-            profile.work_order_issuers,
+            profile.issuer_keys(ROLE_WORK_ORDER),
             {
                 "cell_id": profile.cell_id,
                 "work_order_id": request.work_order_id,
-                "recipe_id": request.recipe_id,
+                "process_id": request.process_id,
                 "lot_id": request.lot_id,
                 "quantity": request.quantity,
             },

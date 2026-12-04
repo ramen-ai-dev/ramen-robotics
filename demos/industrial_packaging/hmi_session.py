@@ -27,8 +27,8 @@ from ramen_robotics.gate import (
 )
 from ramen_robotics.workcell_gate import (
     BatchStart,
+    DataEgressRequest,
     DossierError,
-    RecipeExport,
     SafetyParameterChange,
     SetpointChange,
     StaticStateProvider,
@@ -50,22 +50,26 @@ try:  # repository root on sys.path (tests, editable installs)
         TITLE,
         make_host_tools,
     )
+    from demos.industrial_packaging.packaging_rules import SANITATION_ROLE, PackagingRules
     from demos.industrial_packaging.scenario import (
         FREEZER,
         LIGHT_CURTAIN,
         Issuers,
         Row,
+        build_prechecks,
         build_profile,
         build_rows,
     )
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
     import hmi_story  # type: ignore[no-redef]
     from packaging_cell_demo import DEFAULT_DEADLINE_S, TITLE, make_host_tools  # type: ignore[no-redef]
+    from packaging_rules import SANITATION_ROLE, PackagingRules  # type: ignore[no-redef]
     from scenario import (  # type: ignore[no-redef]
         FREEZER,
         LIGHT_CURTAIN,
         Issuers,
         Row,
+        build_prechecks,
         build_profile,
         build_rows,
     )
@@ -213,6 +217,7 @@ class HmiSession:
             self._provider,
             journal_path=self.journal_path,
             receipts_path=self.receipts_path,
+            extra_prechecks=build_prechecks(),
         )
         self.results: dict[int, dict[str, Any]] = {}
         self.limit_reached = False
@@ -424,8 +429,9 @@ class HmiSession:
         """Cell state and request for one row, shaped for the schematic. Tokens appear as digests only."""
         row = self._row(number)
         snapshot, request, profile = row.snapshot, row.request, self.profile
-        recipe = request.recipe_id if isinstance(request, BatchStart) else snapshot.active_recipe_id
-        required = sorted(profile.recipe_tooling.get(recipe, frozenset()))
+        recipe = request.process_id if isinstance(request, BatchStart) else snapshot.active_process_id
+        required = sorted(profile.tooling.tools_for(recipe or ""))
+        allergens = PackagingRules.from_profile(profile).allergens
         envelope = profile.speed_envelope(snapshot.mode)
         freezer = profile.plc_envelope(*FREEZER)
         sensors = {
@@ -440,14 +446,14 @@ class HmiSession:
             }
             for reading in snapshot.sensors
         }
-        previous = snapshot.previous_recipe_id
+        previous = snapshot.previous_process_id
         work_order = None
         if isinstance(request, BatchStart):
             claims = token_claims(request.work_order_token)
             work_order = {
                 "work_order_id": request.work_order_id,
                 "lot_id": request.lot_id,
-                "recipe_id": request.recipe_id,
+                "recipe_id": request.process_id,
                 "requested_quantity": request.quantity,
                 "signed_quantity": claims.get("quantity"),
             }
@@ -473,10 +479,10 @@ class HmiSession:
             "requested": False,
             "allowed_destinations": sorted(profile.egress.allowed_destinations),
         }
-        if isinstance(request, RecipeExport):
+        if isinstance(request, DataEgressRequest):
             egress.update(
                 requested=True,
-                recipe_id=request.recipe_id,
+                recipe_id=request.subject_id,
                 destination=request.destination,
                 fields=list(request.fields),
                 allowed=request.destination in profile.egress.allowed_destinations,
@@ -494,16 +500,16 @@ class HmiSession:
             "work_order": work_order,
             "sanitation": {
                 "previous_recipe_id": previous,
-                "next_recipe_id": snapshot.active_recipe_id,
-                "previous_allergens": sorted(profile.allergen_matrix.get(previous or "", frozenset())),
-                "next_allergens": sorted(profile.allergen_matrix.get(snapshot.active_recipe_id, frozenset())),
-                "clearance_presented": snapshot.sanitation_token is not None,
+                "next_recipe_id": snapshot.active_process_id,
+                "previous_allergens": sorted(allergens.get(previous or "", frozenset())),
+                "next_allergens": sorted(allergens.get(snapshot.active_process_id or "", frozenset())),
+                "clearance_presented": SANITATION_ROLE in snapshot.evidence,
             },
             "gripper": {
                 "recipe_id": recipe,
-                "mounted": snapshot.mounted_gripper_id,
+                "mounted": snapshot.mounted_tool_id,
                 "required": required,
-                "match": snapshot.mounted_gripper_id in required,
+                "match": snapshot.mounted_tool_id in required,
             },
             "sensors": sensors,
             "sensor_min_confidence": profile.sensor_min_confidence,

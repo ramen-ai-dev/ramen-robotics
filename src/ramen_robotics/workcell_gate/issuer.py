@@ -1,6 +1,6 @@
 """Issue evidence tokens in the format :class:`ramen_foundry.Ed25519TokenVerifier` accepts.
 
-Production tokens come from the host's MES, sanitation and lockout systems, which hold
+Production tokens come from the host's MES, clearance and lockout systems, which hold
 their own keys. This helper serves simulators, test benches and adapter development.
 Token format: ``v1.<kid>.<b64url claims>.<b64url Ed25519 signature>``, signed over
 ``b"ramen-evidence-v1\\n" + claims``. The round trip is covered by tests against the

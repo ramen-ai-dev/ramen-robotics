@@ -17,9 +17,8 @@ class FindingCode(str, Enum):
 
     WORK_ORDER_UNVERIFIED = "WORK_ORDER_UNVERIFIED"
     WORK_ORDER_MISMATCH = "WORK_ORDER_MISMATCH"
-    RECIPE_MISMATCH = "RECIPE_MISMATCH"
-    SANITATION_UNVERIFIED = "SANITATION_UNVERIFIED"
-    ALLERGEN_CONFLICT = "ALLERGEN_CONFLICT"
+    PROCESS_UNDECLARED = "PROCESS_UNDECLARED"
+    PROCESS_MISMATCH = "PROCESS_MISMATCH"
     TOOLING_MISMATCH = "TOOLING_MISMATCH"
     SENSOR_DEGRADED = "SENSOR_DEGRADED"
     SENSOR_STALE = "SENSOR_STALE"
@@ -41,14 +40,23 @@ class FindingCode(str, Enum):
 
 @dataclass(frozen=True)
 class Finding:
-    """One local hold reason. ``detail`` names fields and limits, never token contents."""
+    """One local hold reason. ``detail`` names fields and limits, never token contents.
 
-    code: FindingCode
+    ``code`` is any string enum member, so a host plugin can define its own codes next to
+    the core :class:`FindingCode` values.
+    """
+
+    code: str
     check: str
     detail: str
 
+    @property
+    def code_value(self) -> str:
+        """The plain code string, whether ``code`` is an enum member or a bare string."""
+        return str(getattr(self.code, "value", self.code))
+
     def to_dict(self) -> dict[str, Any]:
-        return {"code": self.code.value, "check": self.check, "detail": self.detail}
+        return {"code": self.code_value, "check": self.check, "detail": self.detail}
 
 
 class Precheck(Protocol):

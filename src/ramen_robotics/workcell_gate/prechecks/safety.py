@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 
-from ..profile import CellProfile
+from ..profile import ROLE_KEY_EVIDENCE, CellProfile
 from ..requests import BatchStart, CellMotion, SafetyParameterChange, SetpointChange, WorkcellRequest
 from ..state import CellSnapshot
 from .base import Finding, FindingCode
@@ -131,7 +131,7 @@ class SafetyParameterCheck:
         if request.physical_key_interlock_verified:
             valid, reason = verify_token(
                 request.key_evidence_token,
-                profile.key_evidence_issuers,
+                profile.issuer_keys(ROLE_KEY_EVIDENCE),
                 {
                     "cell_id": profile.cell_id,
                     "node_id": request.node_id,

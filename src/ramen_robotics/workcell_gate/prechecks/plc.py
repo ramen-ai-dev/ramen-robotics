@@ -12,7 +12,7 @@ from .base import Finding, FindingCode
 
 
 class PlcEnvelopeCheck:
-    """Hold setpoint changes outside the integrator's envelope (for example a freezer zone above -18 °C)."""
+    """Hold setpoint changes outside the integrator's envelope (for example a temperature setpoint above its declared ceiling)."""
 
     name = "plc_envelope"
 

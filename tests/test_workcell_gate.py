@@ -13,6 +13,7 @@ from typing import Any
 import httpx
 import pytest
 from demos.industrial_packaging import scenario as sc
+from demos.industrial_packaging.packaging_rules import SANITATION_ROLE, PackagingFindingCode
 from ramen_foundry import Ed25519TokenVerifier, manipulation_payload_problem
 
 from ramen_robotics.gate import GateConfig, Outcome, RoboticsGate, evaluated_text
@@ -21,11 +22,11 @@ from ramen_robotics.workcell_gate import (
     CellMotion,
     CellProfile,
     CellSnapshot,
+    DataEgressRequest,
     EvidenceIssuer,
     FindingCode,
     PlcEnvelope,
     ProfileError,
-    RecipeExport,
     SafetyParameterChange,
     SetpointChange,
     SpeedEnvelope,
@@ -90,6 +91,7 @@ def make_bench(
         provider,
         journal_path=tmp_path / "workcell.jsonl",
         receipts_path=tmp_path / "receipts.jsonl",
+        extra_prechecks=sc.build_prechecks(),
     )
     return Bench(issuers, profile, base, server, provider, gate, workcell, reached, tmp_path)
 
@@ -99,7 +101,7 @@ def bench(tmp_path: Path) -> Bench:
     return make_bench(tmp_path)
 
 
-def codes(decision: Any) -> set[FindingCode]:
+def codes(decision: Any) -> set[str]:
     return set(decision.codes)
 
 
@@ -156,8 +158,10 @@ def test_profile_round_trips_through_dict(bench: Bench) -> None:
             speed_envelopes=(SpeedEnvelope("automatic", 1, 0), SpeedEnvelope("automatic", 1, 0)),
         ),
         lambda: CellProfile(
-            cell_id="C", application="a", robot_ids=("R",), recipe_tooling={"X": frozenset()}
+            cell_id="C", application="a", robot_ids=("R",), extensions={"x": {"v": float("nan")}}
         ),
+        lambda: CellProfile(cell_id="C", application="a", robot_ids=("R",), extensions={"x": {"v": {1, 2}}}),
+        lambda: CellProfile(cell_id="C", application="a", robot_ids=("R",), issuers={" ": {}}),
         lambda: CellProfile(cell_id="C", application="a", robot_ids=("R",), sensor_min_confidence=1.5),
         lambda: SpeedEnvelope("turbo", 1, 0),  # type: ignore[arg-type]
         lambda: SpeedEnvelope("automatic", float("nan"), 0),
@@ -235,7 +239,7 @@ def test_work_order_recipe_swapped(bench: Bench) -> None:
 
 def test_no_pinned_work_order_issuer(tmp_path: Path) -> None:
     bench = make_bench(tmp_path)
-    bench.workcell.profile = dataclasses.replace(bench.profile, work_order_issuers={})
+    bench.workcell.profile = dataclasses.replace(bench.profile, issuers={})
     assert FindingCode.WORK_ORDER_UNVERIFIED in codes(bench.submit(sc.batch_start(bench.issuers)))
 
 
@@ -245,48 +249,55 @@ def test_no_pinned_work_order_issuer(tmp_path: Path) -> None:
 def _sanitation(bench: Bench, **claims: Any) -> str:
     base = {
         "cell_id": sc.CELL_ID,
-        "previous_recipe_id": sc.PEANUT_RECIPE,
-        "next_recipe_id": sc.PEANUT_FREE_RECIPE,
-        "swab_result": "PASS",
+        "previous_process_id": sc.PEANUT_RECIPE,
+        "next_process_id": sc.PEANUT_FREE_RECIPE,
+        "result": "PASS",
         "exp": time.time() + 60,
     }
     return bench.issuers.sanitation.issue({**base, **claims})
 
 
 @pytest.mark.parametrize(
-    "claims", [{"swab_result": "FAIL"}, {"next_recipe_id": "R-OTHER"}, {"cell_id": "CELL-X"}, {"exp": 0}]
+    "claims", [{"result": "FAIL"}, {"next_process_id": "R-OTHER"}, {"cell_id": "CELL-X"}, {"exp": 0}]
 )
 def test_sanitation_token_must_bind_this_changeover(bench: Bench, claims: dict[str, Any]) -> None:
-    snapshot = dataclasses.replace(bench.base, sanitation_token=_sanitation(bench, **claims))
-    assert FindingCode.SANITATION_UNVERIFIED in codes(bench.submit(sc.batch_start(bench.issuers), snapshot))
+    snapshot = dataclasses.replace(bench.base, evidence={SANITATION_ROLE: _sanitation(bench, **claims)})
+    assert PackagingFindingCode.SANITATION_UNVERIFIED in codes(
+        bench.submit(sc.batch_start(bench.issuers), snapshot)
+    )
 
 
 def test_sanitation_token_from_mes_issuer_is_rejected(bench: Bench) -> None:
     token = bench.issuers.mes.issue({"cell_id": sc.CELL_ID, "exp": time.time() + 60})
-    snapshot = dataclasses.replace(bench.base, sanitation_token=token)
-    assert FindingCode.SANITATION_UNVERIFIED in codes(bench.submit(sc.batch_start(bench.issuers), snapshot))
+    snapshot = dataclasses.replace(bench.base, evidence={SANITATION_ROLE: token})
+    assert PackagingFindingCode.SANITATION_UNVERIFIED in codes(
+        bench.submit(sc.batch_start(bench.issuers), snapshot)
+    )
 
 
 def test_no_clearance_needed_without_allergen_carryover(bench: Bench) -> None:
-    snapshot = dataclasses.replace(bench.base, previous_recipe_id=None, sanitation_token=None)
+    snapshot = dataclasses.replace(bench.base, previous_process_id=None, evidence={})
     assert bench.submit(sc.batch_start(bench.issuers), snapshot).outcome is Outcome.RELEASED
 
 
 def test_recipe_loaded_must_match_order(bench: Bench) -> None:
-    snapshot = dataclasses.replace(bench.base, active_recipe_id=sc.PEANUT_RECIPE)
-    assert FindingCode.RECIPE_MISMATCH in codes(bench.submit(sc.batch_start(bench.issuers), snapshot))
+    snapshot = dataclasses.replace(bench.base, active_process_id=sc.PEANUT_RECIPE)
+    assert FindingCode.PROCESS_MISMATCH in codes(bench.submit(sc.batch_start(bench.issuers), snapshot))
 
 
 def test_undeclared_previous_recipe(bench: Bench) -> None:
-    snapshot = dataclasses.replace(bench.base, previous_recipe_id="R-UNKNOWN")
-    assert FindingCode.ALLERGEN_CONFLICT in codes(bench.submit(sc.batch_start(bench.issuers), snapshot))
+    snapshot = dataclasses.replace(bench.base, previous_process_id="R-UNKNOWN")
+    assert PackagingFindingCode.ALLERGEN_CONFLICT in codes(
+        bench.submit(sc.batch_start(bench.issuers), snapshot)
+    )
 
 
 def test_undeclared_order_recipe(bench: Bench) -> None:
     claims = sc.work_order(recipe="R-UNKNOWN")
-    request = sc.batch_start(bench.issuers, signed=claims, recipe_id="R-UNKNOWN")
+    request = sc.batch_start(bench.issuers, signed=claims, process_id="R-UNKNOWN")
     found = codes(bench.submit(request))
-    assert FindingCode.ALLERGEN_CONFLICT in found and FindingCode.TOOLING_MISMATCH in found
+    assert PackagingFindingCode.ALLERGEN_CONFLICT in found and FindingCode.TOOLING_MISMATCH in found
+    assert FindingCode.PROCESS_UNDECLARED in found
 
 
 # -- sensors --------------------------------------------------------------------------
@@ -459,7 +470,9 @@ def test_plc_unknown_tag_and_missing_value(bench: Bench) -> None:
 
 
 def test_allowlisted_export_is_local_only_and_never_released(bench: Bench) -> None:
-    decision = bench.submit(RecipeExport(sc.PEANUT_FREE_RECIPE, "MES://plant-07/recipes/", ("formulation",)))
+    decision = bench.submit(
+        DataEgressRequest(sc.PEANUT_FREE_RECIPE, "MES://plant-07/recipes/", ("formulation",))
+    )
     assert decision.stage == "local_only" and decision.outcome is Outcome.HOLD_UNAVAILABLE
     assert decision.hold and not decision.findings and bench.server.requests == []
 
@@ -467,11 +480,11 @@ def test_allowlisted_export_is_local_only_and_never_released(bench: Bench) -> No
 @pytest.mark.parametrize(
     "request_",
     [
-        RecipeExport(sc.PEANUT_FREE_RECIPE, "https://recipe-share.example.net/upload", ("label",)),
-        RecipeExport("R-UNKNOWN", "mes://plant-07/recipes", ("label",)),
+        DataEgressRequest(sc.PEANUT_FREE_RECIPE, "https://recipe-share.example.net/upload", ("label",)),
+        DataEgressRequest("R-UNKNOWN", "mes://plant-07/recipes", ("label",)),
     ],
 )
-def test_denied_exports(bench: Bench, request_: RecipeExport) -> None:
+def test_denied_exports(bench: Bench, request_: DataEgressRequest) -> None:
     decision = bench.submit(request_)
     assert decision.outcome is Outcome.LOCAL_BLOCK and FindingCode.EGRESS_DENIED in codes(decision)
 

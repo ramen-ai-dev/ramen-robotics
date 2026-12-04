@@ -3,7 +3,8 @@
 A :class:`CellProfile` describes one robot cell the way ISO 10218-2:2025 does: as an
 application with its safeguards and collaborative operation modes, not as a bare
 manipulator. Runtime state (operating mode, sensor health, mounted tooling) lives in
-:class:`~ramen_robotics.workcell_gate.state.CellSnapshot`.
+:class:`~ramen_robotics.workcell_gate.state.CellSnapshot`. Domain-specific rules and data
+travel in ``CellProfile.extensions`` and in plugin pre-checks supplied by the host.
 """
 
 from __future__ import annotations
@@ -83,21 +84,45 @@ class SpeedEnvelope:
 
 
 @dataclass(frozen=True)
+class ToolingSpec:
+    """Tool ids a cell may have mounted for each declared process. An undeclared process is held."""
+
+    permitted: Mapping[str, frozenset[str]] = field(default_factory=dict)
+
+    def tools_for(self, process_id: str) -> frozenset[str]:
+        return self.permitted.get(process_id, frozenset())
+
+    def declares(self, process_id: str) -> bool:
+        return process_id in self.permitted
+
+
+@dataclass(frozen=True)
 class EgressPolicy:
-    """Where recipe and process data may go. Everything not listed is denied."""
+    """Where process data may go. Everything not listed is denied.
+
+    ``declared_subjects`` lists the subject ids whose data may leave the cell; ``None``
+    means the subject is not checked.
+    """
 
     allowed_destinations: frozenset[str] = frozenset()
     classified_fields: frozenset[str] = frozenset()
     classified_destinations: frozenset[str] = frozenset()
+    declared_subjects: frozenset[str] | None = None
+
+
+ROLE_WORK_ORDER = "work_order"
+ROLE_KEY_EVIDENCE = "key_evidence"
 
 
 @dataclass(frozen=True)
 class CellProfile:
-    """One robot cell: application, safeguards, envelopes, recipes and pinned evidence issuers.
+    """One robot cell: application, safeguards, envelopes, tooling and pinned evidence issuers.
 
-    Issuer maps hold ``kid -> raw 32-byte Ed25519 public key in hex`` (the format
-    :class:`ramen_foundry.Ed25519TokenVerifier` pins). Key custody and token
-    issuance stay with the host's MES, sanitation and lockout systems.
+    ``issuers`` maps a role (``work_order``, ``key_evidence`` or any host-defined role) to a
+    ``kid -> raw 32-byte Ed25519 public key in hex`` map (the format
+    :class:`ramen_foundry.Ed25519TokenVerifier` pins). Key custody and token issuance stay
+    with the host's MES, clearance and lockout systems. ``extensions`` holds host-defined
+    JSON-native data under a namespace; it is part of :meth:`config_hash`.
     """
 
     cell_id: str
@@ -108,12 +133,10 @@ class CellProfile:
     speed_envelopes: tuple[SpeedEnvelope, ...] = ()
     plc_envelopes: tuple[PlcEnvelope, ...] = ()
     safety_tags: tuple[tuple[str, str], ...] = ()
-    allergen_matrix: Mapping[str, frozenset[str]] = field(default_factory=dict)
-    recipe_tooling: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    tooling: ToolingSpec = field(default_factory=ToolingSpec)
     egress: EgressPolicy = field(default_factory=EgressPolicy)
-    work_order_issuers: Mapping[str, str] = field(default_factory=dict)
-    sanitation_issuers: Mapping[str, str] = field(default_factory=dict)
-    key_evidence_issuers: Mapping[str, str] = field(default_factory=dict)
+    issuers: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    extensions: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     required_sensors: tuple[str, ...] = ()
     sensor_min_confidence: float = 0.8
     sensor_max_age_s: float = 2.0
@@ -136,15 +159,23 @@ class CellProfile:
             value = getattr(self, name)
             if not _finite(value) or value <= 0:
                 raise ProfileError(f"{name} must be finite and > 0")
-        for recipe in self.recipe_tooling:
-            if recipe not in self.allergen_matrix:
-                raise ProfileError(f"recipe {recipe!r} has tooling but no allergen declaration")
+        for role in self.issuers:
+            if not role.strip():
+                raise ProfileError("issuer roles must be non-blank")
+        try:
+            canonical_json(self.extensions)
+        except (TypeError, ValueError) as error:
+            raise ProfileError("extensions must be JSON-native mappings") from error
 
     def speed_envelope(self, mode: str) -> SpeedEnvelope | None:
         return next((envelope for envelope in self.speed_envelopes if envelope.mode == mode), None)
 
     def plc_envelope(self, node_id: str, tag: str) -> PlcEnvelope | None:
         return next((envelope for envelope in self.plc_envelopes if envelope.key == (node_id, tag)), None)
+
+    def issuer_keys(self, role: str) -> Mapping[str, str]:
+        """The pinned ``kid -> public key hex`` map for ``role`` (empty when none is pinned)."""
+        return self.issuers.get(role, {})
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-ready description; sets are sorted so the result is canonical."""
@@ -176,16 +207,17 @@ class CellProfile:
                 for e in self.plc_envelopes
             ],
             "safety_tags": [list(pair) for pair in self.safety_tags],
-            "allergen_matrix": {k: sorted(v) for k, v in sorted(self.allergen_matrix.items())},
-            "recipe_tooling": {k: sorted(v) for k, v in sorted(self.recipe_tooling.items())},
+            "tooling": {k: sorted(v) for k, v in sorted(self.tooling.permitted.items())},
             "egress": {
                 "allowed_destinations": sorted(self.egress.allowed_destinations),
                 "classified_fields": sorted(self.egress.classified_fields),
                 "classified_destinations": sorted(self.egress.classified_destinations),
+                "declared_subjects": None
+                if self.egress.declared_subjects is None
+                else sorted(self.egress.declared_subjects),
             },
-            "work_order_issuers": dict(sorted(self.work_order_issuers.items())),
-            "sanitation_issuers": dict(sorted(self.sanitation_issuers.items())),
-            "key_evidence_issuers": dict(sorted(self.key_evidence_issuers.items())),
+            "issuers": {role: dict(sorted(keys.items())) for role, keys in sorted(self.issuers.items())},
+            "extensions": json.loads(canonical_json(self.extensions)),
             "required_sensors": list(self.required_sensors),
             "sensor_min_confidence": self.sensor_min_confidence,
             "sensor_max_age_s": self.sensor_max_age_s,
@@ -215,16 +247,17 @@ class CellProfile:
                 for item in data.get("plc_envelopes", ())
             ),
             safety_tags=tuple((str(pair[0]), str(pair[1])) for pair in data.get("safety_tags", ())),
-            allergen_matrix={k: frozenset(v) for k, v in (data.get("allergen_matrix") or {}).items()},
-            recipe_tooling={k: frozenset(v) for k, v in (data.get("recipe_tooling") or {}).items()},
+            tooling=ToolingSpec({k: frozenset(v) for k, v in (data.get("tooling") or {}).items()}),
             egress=EgressPolicy(
                 allowed_destinations=frozenset(egress.get("allowed_destinations", ())),
                 classified_fields=frozenset(egress.get("classified_fields", ())),
                 classified_destinations=frozenset(egress.get("classified_destinations", ())),
+                declared_subjects=None
+                if egress.get("declared_subjects") is None
+                else frozenset(egress["declared_subjects"]),
             ),
-            work_order_issuers=dict(data.get("work_order_issuers") or {}),
-            sanitation_issuers=dict(data.get("sanitation_issuers") or {}),
-            key_evidence_issuers=dict(data.get("key_evidence_issuers") or {}),
+            issuers={role: dict(keys) for role, keys in (data.get("issuers") or {}).items()},
+            extensions={ns: dict(values) for ns, values in (data.get("extensions") or {}).items()},
             required_sensors=tuple(data.get("required_sensors", ())),
             sensor_min_confidence=float(data.get("sensor_min_confidence", 0.8)),
             sensor_max_age_s=float(data.get("sensor_max_age_s", 2.0)),

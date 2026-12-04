@@ -48,7 +48,14 @@ def run_rows(tmp_path: Path, *, trial: bool = False) -> Run:
     gate = RoboticsGate(make_host_tools([]), config=config, client=client, audit_path=str(receipts))
     rows = sc.build_rows(issuers)
     provider = StaticStateProvider(rows[0].snapshot)
-    workcell = WorkcellGate(profile, gate, provider, journal_path=journal, receipts_path=receipts)
+    workcell = WorkcellGate(
+        profile,
+        gate,
+        provider,
+        journal_path=journal,
+        receipts_path=receipts,
+        extra_prechecks=sc.build_prechecks(),
+    )
     for row in rows:
         provider.set(row.snapshot)
         workcell.submit(row.request)

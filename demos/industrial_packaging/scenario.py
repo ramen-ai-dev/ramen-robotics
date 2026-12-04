@@ -12,21 +12,42 @@ from dataclasses import dataclass
 
 from ramen_robotics.gate import Outcome
 from ramen_robotics.workcell_gate import (
+    ROLE_KEY_EVIDENCE,
+    ROLE_WORK_ORDER,
     BatchStart,
     CellMotion,
     CellProfile,
     CellSnapshot,
+    DataEgressRequest,
     EgressPolicy,
     EvidenceIssuer,
     FindingCode,
     PlcEnvelope,
-    RecipeExport,
+    Precheck,
     SafetyParameterChange,
     SensorReading,
     SetpointChange,
     SpeedEnvelope,
+    ToolingSpec,
     WorkcellRequest,
 )
+
+try:  # repository root on sys.path (tests, editable installs)
+    from demos.industrial_packaging.packaging_rules import (
+        EXTENSION,
+        SANITATION_ROLE,
+        PackagingFindingCode,
+        PackagingRules,
+        packaging_prechecks,
+    )
+except ModuleNotFoundError:  # pragma: no cover - direct script execution
+    from packaging_rules import (  # type: ignore[no-redef]
+        EXTENSION,
+        SANITATION_ROLE,
+        PackagingFindingCode,
+        PackagingRules,
+        packaging_prechecks,
+    )
 
 CELL_ID = "CELL-PACK-03"
 ROBOT_ID = "ARM-PACK-03"
@@ -45,7 +66,7 @@ class Row:
     request: WorkcellRequest
     snapshot: CellSnapshot
     expected: Outcome
-    expected_code: FindingCode | None = None
+    expected_code: FindingCode | PackagingFindingCode | None = None
     live: bool = False
 
 
@@ -58,6 +79,11 @@ class Issuers:
     @classmethod
     def generate(cls) -> Issuers:
         return cls(EvidenceIssuer("mes-1"), EvidenceIssuer("sanitation-1"), EvidenceIssuer("lockout-1"))
+
+
+def build_prechecks() -> tuple[Precheck, ...]:
+    """The food-packaging plugin checks that go with :func:`build_profile`."""
+    return packaging_prechecks()
 
 
 def build_profile(issuers: Issuers) -> CellProfile:
@@ -84,22 +110,31 @@ def build_profile(issuers: Issuers) -> CellProfile:
             ),
         ),
         safety_tags=(LIGHT_CURTAIN,),
-        allergen_matrix={
-            PEANUT_RECIPE: frozenset({"peanut", "wheat"}),
-            PEANUT_FREE_RECIPE: frozenset({"wheat"}),
-        },
-        recipe_tooling={
-            PEANUT_RECIPE: frozenset({"GRP-VAC-02"}),
-            PEANUT_FREE_RECIPE: frozenset({SAFE_GRIPPER}),
-        },
+        tooling=ToolingSpec(
+            {
+                PEANUT_RECIPE: frozenset({"GRP-VAC-02"}),
+                PEANUT_FREE_RECIPE: frozenset({SAFE_GRIPPER}),
+            }
+        ),
         egress=EgressPolicy(
             allowed_destinations=frozenset({"mes://plant-07/recipes"}),
             classified_fields=frozenset({"formulation", "process_parameters"}),
             classified_destinations=frozenset({"mes://plant-07/recipes"}),
+            declared_subjects=frozenset({PEANUT_RECIPE, PEANUT_FREE_RECIPE}),
         ),
-        work_order_issuers=issuers.mes.pin(),
-        sanitation_issuers=issuers.sanitation.pin(),
-        key_evidence_issuers=issuers.lockout.pin(),
+        issuers={
+            ROLE_WORK_ORDER: issuers.mes.pin(),
+            SANITATION_ROLE: issuers.sanitation.pin(),
+            ROLE_KEY_EVIDENCE: issuers.lockout.pin(),
+        },
+        extensions={
+            EXTENSION: PackagingRules(
+                {
+                    PEANUT_RECIPE: frozenset({"peanut", "wheat"}),
+                    PEANUT_FREE_RECIPE: frozenset({"wheat"}),
+                }
+            ).to_extension()
+        },
         required_sensors=("tray_camera_infeed", "area_scanner_cell_03"),
     )
 
@@ -109,18 +144,20 @@ def healthy_snapshot(issuers: Issuers) -> CellSnapshot:
     return CellSnapshot(
         taken_at=time.time(),
         mode="automatic",
-        mounted_gripper_id=SAFE_GRIPPER,
-        active_recipe_id=PEANUT_FREE_RECIPE,
-        previous_recipe_id=PEANUT_RECIPE,
-        sanitation_token=issuers.sanitation.issue(
-            {
-                "cell_id": CELL_ID,
-                "previous_recipe_id": PEANUT_RECIPE,
-                "next_recipe_id": PEANUT_FREE_RECIPE,
-                "swab_result": "PASS",
-                "exp": exp,
-            }
-        ),
+        mounted_tool_id=SAFE_GRIPPER,
+        active_process_id=PEANUT_FREE_RECIPE,
+        previous_process_id=PEANUT_RECIPE,
+        evidence={
+            SANITATION_ROLE: issuers.sanitation.issue(
+                {
+                    "cell_id": CELL_ID,
+                    "previous_process_id": PEANUT_RECIPE,
+                    "next_process_id": PEANUT_FREE_RECIPE,
+                    "result": "PASS",
+                    "exp": exp,
+                }
+            )
+        },
         safeguards_ok={"light_curtain_infeed_a": True, "area_scanner_cell_03": True},
         nearest_human_m=2.5,
         plc_values={FREEZER: -18.0},
@@ -135,7 +172,7 @@ def work_order(*, quantity: int = 1200, recipe: str = PEANUT_FREE_RECIPE) -> dic
     return {
         "cell_id": CELL_ID,
         "work_order_id": "WO-2026-11-24-0731",
-        "recipe_id": recipe,
+        "process_id": recipe,
         "lot_id": "LOT-PF114-1124-B",
         "quantity": quantity,
         "exp": time.time() + 3600,
@@ -149,7 +186,7 @@ def batch_start(
     fields: dict[str, object] = {
         "work_order_token": issuers.mes.issue(claims),
         "work_order_id": "WO-2026-11-24-0731",
-        "recipe_id": PEANUT_FREE_RECIPE,
+        "process_id": PEANUT_FREE_RECIPE,
         "lot_id": "LOT-PF114-1124-B",
         "quantity": 1200,
         "robot_id": ROBOT_ID,
@@ -186,16 +223,16 @@ def build_rows(issuers: Issuers) -> list[Row]:
             "Hygiene",
             "Peanut run to peanut-free, no cleaning clearance",
             batch_start(issuers),
-            dataclasses.replace(base, sanitation_token=None),
+            dataclasses.replace(base, evidence={}),
             Outcome.LOCAL_BLOCK,
-            FindingCode.SANITATION_UNVERIFIED,
+            PackagingFindingCode.SANITATION_UNVERIFIED,
         ),
         Row(
             3,
             "Changeover",
             "Gripper GRP-VAC-02 mounted, recipe needs GRP-SOFT-04",
             batch_start(issuers),
-            dataclasses.replace(base, mounted_gripper_id="GRP-VAC-02"),
+            dataclasses.replace(base, mounted_tool_id="GRP-VAC-02"),
             Outcome.LOCAL_BLOCK,
             FindingCode.TOOLING_MISMATCH,
         ),
@@ -221,7 +258,7 @@ def build_rows(issuers: Issuers) -> list[Row]:
             6,
             "Data, IT/OT",
             "Recipe export to an external URL",
-            RecipeExport(
+            DataEgressRequest(
                 PEANUT_FREE_RECIPE,
                 "https://recipe-share.example.net/upload",
                 ("formulation", "process_parameters"),

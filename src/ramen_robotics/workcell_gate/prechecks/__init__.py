@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from .base import Finding, FindingCode, Precheck, run_prechecks
-from .changeover import ChangeoverCheck
+from .clearance import ClearanceRecord
 from .egress import EgressCheck
 from .evidence import verify_token
 from .plc import PlcEnvelopeCheck
+from .process_setup import ProcessSetupCheck
 from .safety import MotionEnvelopeCheck, SafetyParameterCheck, SafetyStateCheck
 from .sensors import SensorHealthCheck
 from .work_order import WorkOrderCheck
@@ -16,7 +17,7 @@ def default_prechecks() -> tuple[Precheck, ...]:
     """The v1 check set, in a fixed order so findings are reproducible."""
     return (
         WorkOrderCheck(),
-        ChangeoverCheck(),
+        ProcessSetupCheck(),
         SensorHealthCheck(),
         SafetyStateCheck(),
         MotionEnvelopeCheck(),
@@ -27,13 +28,14 @@ def default_prechecks() -> tuple[Precheck, ...]:
 
 
 __all__ = [
-    "ChangeoverCheck",
+    "ClearanceRecord",
     "EgressCheck",
     "Finding",
     "FindingCode",
     "MotionEnvelopeCheck",
     "PlcEnvelopeCheck",
     "Precheck",
+    "ProcessSetupCheck",
     "SafetyParameterCheck",
     "SafetyStateCheck",
     "SensorHealthCheck",

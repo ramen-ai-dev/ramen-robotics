@@ -36,9 +36,21 @@ from ramen_robotics.workcell_gate import (
 )
 
 try:  # repository root on sys.path (tests, editable installs)
-    from demos.industrial_packaging.scenario import Issuers, Row, build_profile, build_rows
+    from demos.industrial_packaging.scenario import (
+        Issuers,
+        Row,
+        build_prechecks,
+        build_profile,
+        build_rows,
+    )
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
-    from scenario import Issuers, Row, build_profile, build_rows  # type: ignore[no-redef]
+    from scenario import (  # type: ignore[no-redef]
+        Issuers,
+        Row,
+        build_prechecks,
+        build_profile,
+        build_rows,
+    )
 
 TITLE = "Stage 2: food-packaging workcell under rush-order pressure (CELL-PACK-03)"
 DEFAULT_RUN_ROOT = Path("out") / "packaging_cell"
@@ -128,7 +140,7 @@ def _detail(decision: WorkcellDecision | None) -> str:
     if decision is None:
         return "-"
     if decision.findings:
-        return ", ".join(sorted({code.value for code in decision.codes}))
+        return ", ".join(sorted(set(decision.codes)))
     gate = decision.gate
     if gate is not None and gate.kid:
         return f"{gate.kid} {'verified' if gate.receipt_verified else 'NOT verified'} ({gate.receipt_class})"
@@ -184,7 +196,14 @@ def main(
         print(f"Cell: {profile.cell_id} | {profile.application} | config {profile.config_hash()[:12]}")
         print(f"Journal: {journal} | receipts: {receipts} | profile: {profile_path}")
         provider = StaticStateProvider(rows[0].snapshot if rows else build_rows(issuers)[0].snapshot)
-        workcell = WorkcellGate(profile, gate, provider, journal_path=journal, receipts_path=receipts)
+        workcell = WorkcellGate(
+            profile,
+            gate,
+            provider,
+            journal_path=journal,
+            receipts_path=receipts,
+            extra_prechecks=build_prechecks(),
+        )
         limit_hit = False
         for row in rows:
             if row.live and (gate.mode == "local" or limit_hit):
