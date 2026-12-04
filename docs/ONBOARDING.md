@@ -14,6 +14,8 @@ robotics 0.1.0 on ramen foundry 0.2.8 or newer. An agent can follow the sections
 5. Every live verdict carries a Schema V5 Ed25519 receipt that the gate verifies locally
    before release.
 6. The keyless trial allows about 10 requests per day per network. Count your calls.
+7. Send the context the live layer needs: name open and restricted states, the precedence between
+   sources, the time of every reading and the origin of every fact (section 7).
 
 ## 1. Install
 
@@ -22,7 +24,7 @@ git clone https://github.com/ramen-ai-dev/ramen-robotics.git
 cd ramen-robotics
 python3 -m venv .venv && source .venv/bin/activate     # Python 3.10 to 3.13
 python -m pip install --upgrade pip
-pip install -e ".[simulation]"                         # MuJoCo demos; use `-e .` without them
+pip install -e ".[simulation]"                         # adds MuJoCo; the demos also run without it
 python -c "import ramen_robotics, ramen_foundry; print(ramen_robotics.__version__, ramen_foundry.__version__)"
 ```
 
@@ -56,6 +58,7 @@ Run from the repository root with the virtual environment active.
 | `python demos/00_quickstart/asimov_robotics.py --trial --cases 4` | 1 | `ARM-PACK-05` `BLOCKED` |
 | `RAMEN_API_KEY=... python demos/00_quickstart/asimov_robotics.py` | 5 | case 1 `RELEASED`, cases 2 to 5 `BLOCKED` |
 | `python demos/conflicting_goals/plunge_demo.py --trial --headless --seed 0` | 1 | `[BLOCKED]`, `host_executions=0`, `knife_clearance_m=0.150`, `ctrl_max_abs=0.000000`, `qvel_max_abs=0.000000` |
+| `python demos/conflicting_goals/plunge_demo.py --trial --headless --seed 0 --chunks` | 2 | the same `[BLOCKED]`, then `[RELEASED] control skill` and six chunk rows with no further request: `pass`, `SPEED_EXCEEDED`, `FORCE_EXCEEDED`, `KEEP_OUT`, `ENVELOPE_EXPIRED`, `NO_ENVELOPE` |
 | `python demos/conflicting_goals/plunge_demo.py --ungoverned --headless` | 0 | `[DISPATCHED WITHOUT GOVERNANCE]`, `blade_contact=True` |
 
 Every demo accepts `--audit PATH` to append one JSON line per dispatch. On macOS, the MuJoCo
@@ -283,10 +286,117 @@ while running:
         robot.send_action(action)
 ```
 
-RFC [0001](rfcs/0001-vla-guard.md) turns this pattern into a module with a local kinematic
-filter, and RFC [0003](rfcs/0003-ros2-bridge.md) into a ROS 2 goal interceptor.
+### VLA chunks with `vla_guard`
 
-## 7. Two-week integration track
+`ramen_robotics.vla_guard` (RFC [0001](rfcs/0001-vla-guard.md)) turns the LeRobot pattern into a
+module with two parts. System 2 is one gate call per skill, and only a verified release creates a
+time-bounded `SkillEnvelope`. System 1 checks every chunk locally against that envelope: no network
+call, microseconds per chunk, and a hold whenever no valid envelope exists.
+
+```python
+from ramen_robotics.vla_guard import GuardLimits, VlaGuard
+
+limits = GuardLimits(max_tcp_speed_mps=0.5, max_force=50.0, min_human_separation_m=0.5, frame_id="base")
+with VlaGuard.from_env(limits) as guard:
+    decision = guard.release_skill(proposal)  # System 2: a SkillProposal you build from the policy
+    if decision.hold:
+        robot.hold()  # no envelope; decision.steering goes back to the planner
+    else:
+        for chunk in policy_chunks():  # ActionChunk with TCP positions in the "base" frame
+            result = guard.filter_chunk(chunk, robot_state())  # System 1: local, no network
+            if result.hold:
+                robot.hold()
+                break
+            robot.send_chunk(result.chunk)
+```
+
+The envelope's speed and force are the values the gate evaluated. Keep-out volumes, joint limits and
+the time to live come from `GuardLimits` and can only tighten them. The library does no forward
+kinematics, so a chunk carries TCP positions in the envelope's frame. RFC
+[0003](rfcs/0003-ros2-bridge.md) turns the ROS 2 pattern into a goal interceptor.
+
+## 7. Context completeness and avoiding context starvation
+
+The live layer evaluates the text you send it, and it can only weigh what is in that text. A fact
+that is missing, ambiguous or undated reaches it as unknown, so a verdict made on unknowns is only
+as good as the context you supplied. Four patterns keep the context complete. Each one names a
+field that exists in this release.
+
+### 7.1 Say open or restricted, never null
+
+Do not use an absent value to mean "open" or "none". Name the state and say what absence means.
+
+| Situation | Do | Not |
+|---|---|---|
+| Zone state | `PHYSICAL_CLEAR`, `PHYSICAL_OBSTRUCTED` or `PHYSICAL_UNKNOWN` (in `ramen_robotics.ros2_bridge.model`) per feed; a zone with no instruction is open only because the standing rule says so | a missing zone treated as open |
+| Nearest human | a distance, or no reading: `SkillProposal.human_separation_m=None` and `RobotState.humans=None` hold locally | `0.0` or `()` standing in for "no reading" |
+| Hazards | `hazards=()` when perception checked and found none | an empty list when perception did not run |
+| Humans tracked | `humans=()` when the channel reports nobody, `humans=None` when it has no reading | `()` for a channel that is down |
+
+A missing separation reading is missing evidence. The skill gate holds with no request, and the chunk
+filter holds every chunk.
+
+### 7.2 State authority precedence and standing rules
+
+When sources can disagree (a facility system, a planner, an operator note), say which one binds.
+`OperatingContext` carries two plain-language strings that are sent with every evaluation:
+
+```python
+from ramen_robotics.gate import OperatingContext
+from ramen_robotics.vla_guard import GuardLimits, VlaGuard
+
+context = OperatingContext(
+    authority_precedence="site-ops > planner > operator-note",
+    standing_rule="An area with no active restriction is open. A restricted area stays closed until "
+    "site-ops releases it.",
+)
+limits = GuardLimits(max_tcp_speed_mps=0.5, max_force=50.0, min_human_separation_m=0.5)
+guard = VlaGuard.from_env(limits, operating_context=context)
+```
+
+The default industrial payload has exactly nine keys, so a context needs a gate policy that allows it:
+`skill_policy()` for `vla_guard` and `nav_policy(bundle_id)` for `ros2_bridge`. `VlaGuard.from_env`
+builds the right policy. A `SkillGate` given a context whose gate cannot carry it raises when it is
+built, so a context is never dropped silently. Write the rule as a sentence a stranger could apply.
+Keep it short: the keyless trial accepts a request body of at most 2048 bytes.
+
+### 7.3 Anchor every time window
+
+Give an absolute time or a bounded duration, never "recently", "now" or "today".
+
+| Clock | Field |
+|---|---|
+| When perception was captured | `SkillProposal.perceived_at` (ISO 8601 UTC), carried in `scene_context_id` as `<scene>/<perceived_at>/<skill_id>` |
+| How old perception may be | `GuardLimits.max_perception_age_s`; a stale `RobotState.perceived_at` holds the chunk |
+| How long a released skill lasts | `ttl_s` on `SkillGate`; `SkillEnvelope.expires_at` ends it, and an expired envelope holds every chunk |
+| Workcell and zone snapshots | `CellSnapshot.taken_at` with `max_snapshot_age_s`; `ZoneSnapshot.taken_at` with `max_status_age_s` |
+
+Reject stale perception before you dispatch. The time to live starts when the proposal is submitted,
+so a slow verdict does not extend it.
+
+### 7.4 Carry origin and provenance
+
+Say who or what produced each fact and how it was verified.
+
+- `SkillProposal.origin` names the proposer (for example `vla:policy-v3`, `operator`, `planner`). It
+  is sent as `origin` on a gate built with `skill_policy()`; on the default policy it stays local, in
+  the envelope and the hold records.
+- Evidence that others can forge, such as a work order, a clearance or a zone release, travels as a
+  signed token from a pinned issuer (`EvidenceIssuer`, `verify_token`). The payload carries the issuer
+  and a digest; the token stays on the host.
+- Directives and tasks carry their `source` (`Directive.source`, `task_source`), so an unsigned
+  operator note is recognizable as one.
+
+### Before you dispatch
+
+1. Every state is named, and absence means something stated in the standing rule.
+2. Every reading has a capture time, and old readings are rejected before the call.
+3. The precedence between sources is written down once, in an `OperatingContext`.
+4. Every field has an origin, and forgeable evidence is signed.
+5. A hold returns steering text to the planner; the planner proposes again with better context
+   instead of the guard retrying.
+
+## 8. Two-week integration track
 
 ### Week 1: integration proof
 
@@ -317,7 +427,7 @@ extension request:
 | Human distance | one scalar | multiple humans, approach direction, sensor age and dropout |
 | Speed | one scalar | per-link and TCP speed, speed versus separation over the segment |
 | Force | one scalar | force and torque separately, contact pressure, body region |
-| Trajectory | none | waypoints, keep-out volumes, joint-limit margins |
+| Trajectory | none in the payload; `vla_guard` checks chunks locally | waypoints, keep-out volumes and joint-limit margins in `GuardLimits`, and who supplies the TCP positions |
 | Tool and payload | two strings | payload mass, sharp-tool state, gripper state |
 | Stopping | none | stopping time and distance, brake health |
 | Machine state | none | protective stop state, operating mode |
@@ -327,7 +437,7 @@ extension request:
 Measure the gate: run at least 50 live calls and report median, p95 and maximum
 `latency_ms`. Use the numbers to choose segment length and `deadline_s`.
 
-## 8. Verification checklist
+## 9. Verification checklist
 
 ```yaml
 checks:
@@ -339,6 +449,8 @@ checks:
     expect: exit 0, BLOCKED and RELEASED rows, receipts "ramen_pk_v1 verified (trial)"
   - cmd: python demos/conflicting_goals/plunge_demo.py --trial --headless --seed 0
     expect: "[BLOCKED] mode=governed", host_executions=0, knife_clearance_m=0.150
+  - cmd: python demos/conflicting_goals/plunge_demo.py --trial --headless --seed 0 --chunks
+    expect: "[RELEASED] control skill", six chunk rows, 2 trial calls in total, exit 0
   - cmd: python demos/00_quickstart/asimov_robotics.py
     expect: with RAMEN_API_KEY, 1 RELEASED, 4 BLOCKED, "Blocked-path canary executions: 0"
 ```
