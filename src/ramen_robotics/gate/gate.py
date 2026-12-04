@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
@@ -29,6 +29,8 @@ from ramen_foundry import TrialComplianceClient
 from ramen_foundry.trial import describe_trial_limit
 
 from .audit import AuditTrail
+from .block_capture import BlockRecorder
+from .block_store import BlockObservation, BlockStore
 from .config import GateConfig, GateConfigError, resolve_config
 from .engine import MANIPULATION_TOOL_NAME, build_engine
 from .hold import HoldSignal, ReleaseGuard
@@ -154,6 +156,8 @@ class RoboticsGate:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
         policy: GatePolicy | None = None,
+        block_store: BlockStore | None = None,
+        own_block_store: bool = False,
     ) -> None:
         self.config = config
         self._policy = policy if policy is not None else GatePolicy.industrial()
@@ -176,6 +180,13 @@ class RoboticsGate:
         self._state: _DispatchState | None = None
         self._last_live_at: float | None = None
         self._audit = AuditTrail(audit_path) if audit_path is not None else None
+        self._block_store = block_store
+        self._owns_block_store = own_block_store and block_store is not None
+        self._blocks = (
+            BlockRecorder(block_store, ",".join(self._policy.bundle_ids), self._secrets, logger)
+            if block_store is not None
+            else None
+        )
         wrapped = {
             name: ReleaseGuard.wrap(
                 tool, check=self._release_check, on_release=self._on_release, on_error=self._on_host_error
@@ -198,6 +209,7 @@ class RoboticsGate:
         audit_path: str | None = None,
         public_keys: Mapping[str, str] | None = None,
         policy: GatePolicy | None = None,
+        block_store: BlockStore | None = None,
     ) -> RoboticsGate:
         """Resolve the mode from ``RAMEN_API_KEY``, ``trial`` and ``RAMEN_BASE_URL``; see :mod:`.config`."""
         config = resolve_config(
@@ -208,7 +220,14 @@ class RoboticsGate:
             deadline_s=deadline_s,
             min_interval_s=min_interval_s,
         )
-        return cls(tools, config=config, audit_path=audit_path, public_keys=public_keys, policy=policy)
+        return cls(
+            tools,
+            config=config,
+            audit_path=audit_path,
+            public_keys=public_keys,
+            policy=policy,
+            block_store=block_store,
+        )
 
     @property
     def mode(self) -> str:
@@ -217,6 +236,11 @@ class RoboticsGate:
     @property
     def policy(self) -> GatePolicy:
         return self._policy
+
+    @property
+    def block_store(self) -> BlockStore | None:
+        """The opt-in block candidate store, or ``None`` (the default: nothing is recorded)."""
+        return self._block_store
 
     @property
     def tool_names(self) -> tuple[str, ...]:
@@ -238,7 +262,9 @@ class RoboticsGate:
         self.close()
 
     def close(self) -> None:
-        """Close the client when the gate built it."""
+        """Close the client when the gate built it, and the block store when the gate owns it."""
+        if self._owns_block_store and self._block_store is not None:
+            self._block_store.close()
         if self._owns_client:
             closer = getattr(self._inner, "close", None)
             if callable(closer):
@@ -253,6 +279,7 @@ class RoboticsGate:
     ) -> GateDecision:
         """Evaluate one resolved tool call and release it to the host tool only on a verified ALLOW."""
         call_id = tool_call_id or f"{tool_name}-direct"
+        pending: BlockObservation | None = None
         with self._lock:
             local_problem = self._engine.local_problem(tool_name, payload, self._secrets)
             if local_problem is None and self.config.mode != "local":
@@ -286,6 +313,14 @@ class RoboticsGate:
                 tool_name, call_id, state, capture, local_problem, command_error, output, latency_ms
             )
             self._record(decision, capture)
+            if self._blocks is not None:
+                pending = self._blocks.observe(
+                    decision,
+                    payload,
+                    local_problem,
+                    capture.input_text if capture is not None else None,
+                    capture.verdict if capture is not None else None,
+                )
             logger.info(
                 "dispatch tool=%s id=%s outcome=%s receipt=%s class=%s latency_ms=%.1f",
                 decision.tool_name,
@@ -295,7 +330,25 @@ class RoboticsGate:
                 decision.receipt_class,
                 decision.latency_ms,
             )
-            return decision
+        if pending is not None and self._blocks is not None:  # after the gate lock is released
+            self._blocks.capture(pending)
+        return decision
+
+    def record_local_block(
+        self,
+        tool_name: str,
+        arguments: Mapping[str, Any],
+        findings: Sequence[Mapping[str, Any]],
+        *,
+        steering: str | None = None,
+    ) -> None:
+        """Record a local hold (layer 1) from a module's own pre-checks in the block store.
+
+        Does nothing when the gate has no store or ``findings`` is empty, and never raises.
+        Each finding is a mapping with a ``code`` and optionally ``check`` and ``detail``.
+        """
+        if self._blocks is not None and findings:
+            self._blocks.record_local(tool_name, arguments, findings, steering)
 
     # -- release guard callbacks -------------------------------------------------
 
