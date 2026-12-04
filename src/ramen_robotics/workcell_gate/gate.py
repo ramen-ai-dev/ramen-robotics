@@ -38,6 +38,14 @@ LOCAL_ONLY_REASON = (
     "data egress cleared the local egress checks; live egress evaluation is not part of this "
     "version, so the export is not released by the gate"
 )
+#: Findings about the gate's own plumbing rather than about the request; not block candidates.
+_OPERATIONAL = frozenset(
+    {
+        FindingCode.PRECHECK_ERROR.value,
+        FindingCode.SNAPSHOT_STALE.value,
+        FindingCode.TOOL_NOT_REGISTERED.value,
+    }
+)
 _TOOL_FOR = {
     "BatchStart": "dispatch_manipulation",
     "CellMotion": "dispatch_manipulation",
@@ -187,7 +195,19 @@ class WorkcellGate:
             reason=reason,
         )
         self.journal.append(self._record(decision, request))
+        if stage == "precheck" and outcome is Outcome.LOCAL_BLOCK:
+            self._record_local_block(request, findings)
         return decision
+
+    def _record_local_block(self, request: WorkcellRequest, findings: tuple[Finding, ...]) -> None:
+        """Hand a local hold to the gate's block store, when it has one."""
+        if getattr(self.gate, "block_store", None) is None:
+            return
+        relevant = [item.to_dict() for item in findings if item.code_value not in _OPERATIONAL]
+        kind = request_kind(request)
+        self.gate.record_local_block(
+            _TOOL_FOR.get(kind, f"local:{kind}"), json_safe(request_summary(request)), relevant
+        )
 
     def _record(self, decision: WorkcellDecision, request: WorkcellRequest) -> dict[str, Any]:
         gate = decision.gate

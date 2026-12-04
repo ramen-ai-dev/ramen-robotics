@@ -195,6 +195,13 @@ class NavGoalGate:
         )
         self._seen.add(goal.goal_id)
         self.journal.append(self._record(decision, goal))
+        if (
+            stage == "precheck"
+            and outcome is Outcome.LOCAL_BLOCK
+            and getattr(self.gate, "block_store", None) is not None
+        ):
+            relevant = [item.to_dict() for item in findings if item.code is not NavFindingCode.PRECHECK_ERROR]
+            self.gate.record_local_block(NAV_TOOL_NAME, json_safe(goal.summary()), relevant)
         return decision
 
     def _record(self, decision: NavGoalDecision, goal: NavGoal) -> dict[str, Any]:
