@@ -166,7 +166,7 @@ new package under `src/ramen_robotics/`.
 | 1 | `vla_guard` (v1 implemented, scene-neutral): System 2 skill gate that mints a time-bounded envelope only from a verified release, plus a System 1 local chunk filter for 30 to 200 Hz action chunks; proposal extraction from a VLA open | [0001](docs/rfcs/0001-vla-guard.md) |
 | 2 | `workcell_gate` (v1 implemented, industry-neutral): application and workcell checks anchored to ISO 10218-2:2025, tamper-evident dossiers for Regulation (EU) 2023/1230 traceability records; PLC, MES and OPC UA state adapters open | [0002](docs/rfcs/0002-workcell-gate.md) |
 | 3 | `ros2_bridge` (navigation gate implemented): zone-generic local checks, live evaluation and a Nav2 proxy action server adapter; MoveIt 2 mapping and BehaviorTree precondition open | [0003](docs/rfcs/0003-ros2-bridge.md) |
-| 4 | `mission_and_data`: drone and AMR mission gating, trajectory dataset curation | [0004](docs/rfcs/0004-mission-and-data.md) |
+| 4 | `mission_and_data`: platform-neutral mission gating and offline trajectory curation and episode review | [0004](docs/rfcs/0004-mission-and-data.md) |
 | core | gate policies: custom bundles and tool sets for `RoboticsGate` | [0005](docs/rfcs/0005-gate-policies.md) |
 
 ## Contributing
