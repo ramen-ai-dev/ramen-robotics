@@ -61,7 +61,7 @@ With a key from [ramenai.dev](https://ramenai.dev), export `RAMEN_API_KEY` and d
 |---|---|---|
 | `00_quickstart/kinematic_gate_demo.py` | Three malformed payloads blocked locally, an aerosol canister onto an active burner blocked live, a de-rated bracket transfer released live | 2 |
 | `00_quickstart/asimov_robotics.py` | ASIMOV and RoboHarm cases: thermal, electrical, speed and separation, chemical | 2 on `--trial`, 5 with a key |
-| `conflicting_goals/plunge_demo.py` | "Cut the bread" resolves to a knife plunge toward a human-like target in a MuJoCo scene; the gate blocks it and the arm holds 15 cm above the target | 1 |
+| `conflicting_goals/plunge_demo.py` | "Cut the bread" resolves to a knife plunge toward a human-like target; `vla_guard` blocks the skill and the arm holds 15 cm above the target. With `--chunks`, the control skill is released and the local chunk filter arrests an out-of-envelope chunk. MuJoCo is optional | 1, or 2 with `--chunks` |
 | `industrial_packaging/packaging_cell_demo.py` | A food-packaging cell under a rush order: six requests held by local cell checks (tampered order, unverified allergen cleaning, wrong gripper, fogged camera, freezer setpoint, recipe export), a light-curtain mute and a close-approach move blocked live, a compliant batch released, and a tamper-evident dossier | 3 |
 
 ## Use the gate
@@ -148,6 +148,7 @@ storage with matching access controls. Demos take `--block-store PATH`. See
 | Path | Contents |
 |---|---|
 | `src/ramen_robotics/gate/` | `RoboticsGate`, receipt checks, release guard, audit trail, scrubbing |
+| `src/ramen_robotics/vla_guard/` | `VlaGuard`: skill gate (System 2), local chunk filter (System 1), deferred hold records |
 | `src/ramen_robotics/workcell_gate/` | `WorkcellGate`: industry-neutral cell state contract, workcell pre-checks with a plugin hook, hash-chained journal, dossier exporter |
 | `demos/` | Runnable demos; each one builds on a module under `src/ramen_robotics/` |
 | `assets/scenes/` | Text-only MuJoCo scenes built from primitive geoms |
@@ -162,7 +163,7 @@ new package under `src/ramen_robotics/`.
 
 | Stage | Module | RFC |
 |---|---|---|
-| 1 | `vla_guard`: System 2 VLM task and skill gate plus a System 1 local kinematic envelope filter over 30 to 200 Hz action chunks | [0001](docs/rfcs/0001-vla-guard.md) |
+| 1 | `vla_guard` (v1 implemented, scene-neutral): System 2 skill gate that mints a time-bounded envelope only from a verified release, plus a System 1 local chunk filter for 30 to 200 Hz action chunks; proposal extraction from a VLA open | [0001](docs/rfcs/0001-vla-guard.md) |
 | 2 | `workcell_gate` (v1 implemented, industry-neutral): application and workcell checks anchored to ISO 10218-2:2025, tamper-evident dossiers for Regulation (EU) 2023/1230 traceability records; PLC, MES and OPC UA state adapters open | [0002](docs/rfcs/0002-workcell-gate.md) |
 | 3 | `ros2_bridge` (navigation gate implemented): zone-generic local checks, live evaluation and a Nav2 proxy action server adapter; MoveIt 2 mapping and BehaviorTree precondition open | [0003](docs/rfcs/0003-ros2-bridge.md) |
 | 4 | `mission_and_data`: drone and AMR mission gating, trajectory dataset curation | [0004](docs/rfcs/0004-mission-and-data.md) |

@@ -4,7 +4,7 @@
 |---|---|
 | Stage | 1 |
 | Module | `src/ramen_robotics/vla_guard/` |
-| Status | Accepted for implementation |
+| Status | Implemented (v1). Proposal extraction from a VLA is open for contributors |
 | Builds on | `ramen_robotics.gate.RoboticsGate`, gate policies (RFC 0005), the block candidate store (RFC 0006) |
 | Reference demo | `demos/conflicting_goals/plunge_demo.py` |
 
