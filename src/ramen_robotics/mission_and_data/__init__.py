@@ -38,6 +38,12 @@ from .evaluators import (
     episode_trial_eligible,
     make_keep_tool,
 )
+from .foundry_data import (
+    DEFAULT_BUNDLE_ID,
+    DataExtraMissingError,
+    FoundryEpisodeEvaluator,
+    curate_episodes,
+)
 from .gate import MISSION_JOURNAL_SCHEMA, MissionAction, MissionDecision, MissionGate
 from .geofence import Geofence, PrismVolume, RouteProblem, Volume, contains_segment, hits_segment
 from .limits import DEFAULT_MAX_TELEMETRY_AGE_S, MissionGateConfig, PlatformLimits
@@ -66,6 +72,7 @@ from .prechecks import (
 
 __all__ = [
     "CURATION_JOURNAL_SCHEMA",
+    "DEFAULT_BUNDLE_ID",
     "DEFAULT_MAX_TELEMETRY_AGE_S",
     "EPISODE_TOOL_NAME",
     "MISSION_JOURNAL_SCHEMA",
@@ -76,6 +83,7 @@ __all__ = [
     "AuthorityFacts",
     "CurationReport",
     "CurationStatus",
+    "DataExtraMissingError",
     "Directive",
     "Episode",
     "EpisodeEvaluation",
@@ -84,6 +92,7 @@ __all__ = [
     "EpisodeFindingCode",
     "EpisodeLimits",
     "EpisodeVerdict",
+    "FoundryEpisodeEvaluator",
     "GateEpisodeEvaluator",
     "Geofence",
     "KeepOutBox",
@@ -114,6 +123,7 @@ __all__ = [
     "check_episode",
     "check_plan",
     "contains_segment",
+    "curate_episodes",
     "episode_arguments",
     "episode_payload_problem",
     "episode_policy",

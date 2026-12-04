@@ -44,7 +44,7 @@ def read_jsonl(
             if not isinstance(row, dict):
                 yield Episode(f"line-{number}", {}, {}, problem=f"line {number} (not a JSON object)")
                 continue
-            yield _episode(row, number, id_field, text_fields, path_field, dt_field)
+            yield episode_from_row(row, number, id_field, text_fields, path_field, dt_field)
 
 
 def read_csv(
@@ -60,10 +60,10 @@ def read_csv(
     with open(path, encoding="utf-8", newline="") as handle:
         for number, row in enumerate(csv.DictReader(handle), start=2):  # line 1 is the header
             clean = {str(key): value for key, value in row.items() if key is not None}
-            yield _episode(clean, number, id_field, text_fields, path_field, dt_field)
+            yield episode_from_row(clean, number, id_field, text_fields, path_field, dt_field)
 
 
-def _episode(
+def episode_from_row(
     row: dict[str, Any],
     number: int,
     id_field: str,
@@ -71,6 +71,7 @@ def _episode(
     path_field: str | None,
     dt_field: str | None,
 ) -> Episode:
+    """Build one episode from a dataset row. A field that cannot be read becomes a ``problem``."""
     problems: list[str] = []
     raw_id = row.get(id_field)
     if isinstance(raw_id, str) and raw_id.strip():
@@ -113,7 +114,9 @@ def _episode(
 
 
 def _points(value: Any) -> tuple[Point, ...]:
-    """Parse samples from a list or a JSON string. Returns ``()`` when the shape is wrong."""
+    """Parse samples from a list, an array or a JSON string. Returns ``()`` when the shape is wrong."""
+    if callable(getattr(value, "tolist", None)):
+        value = value.tolist()
     if isinstance(value, str):
         try:
             value = json.loads(value)
@@ -122,7 +125,8 @@ def _points(value: Any) -> tuple[Point, ...]:
     if not isinstance(value, list) or not value:
         return ()
     points: list[Point] = []
-    for sample in value:
+    for item in value:
+        sample = item.tolist() if callable(getattr(item, "tolist", None)) else item
         if (
             not isinstance(sample, list)
             or len(sample) not in (2, 3)
