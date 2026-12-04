@@ -69,7 +69,7 @@ def test_scanner_catches_planted_terms() -> None:
 
 def test_the_library_source_names_no_platform_or_site() -> None:
     files = list(ROOT.rglob("*.py"))
-    assert len(files) >= 5
+    assert len(files) >= 12
     assert scan_tree(ROOT, FORBIDDEN, PAIRS) == {}
 
 
