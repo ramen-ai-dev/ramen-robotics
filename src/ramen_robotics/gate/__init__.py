@@ -20,6 +20,7 @@ from .config import (
 )
 from .gate import GateDecision, GateUnavailableError, Outcome, RoboticsGate
 from .hold import HoldSignal, ReleaseGuard
+from .operating_context import OperatingContext
 from .policy import GatePolicy, ToolSpec
 from .receipts import evaluated_text, receipt_class, receipt_problem
 from .scenarios import Scenario, ScenarioReport, ScenarioResult, format_report, run_scenarios
@@ -42,6 +43,7 @@ __all__ = [
     "GatePolicy",
     "GateUnavailableError",
     "HoldSignal",
+    "OperatingContext",
     "Outcome",
     "RecordResult",
     "ReleaseGuard",
