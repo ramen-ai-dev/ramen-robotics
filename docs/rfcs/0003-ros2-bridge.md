@@ -111,8 +111,8 @@ Python 3.10 to 3.13. A container test for the adapter lives outside `testpaths`.
 
 - Which MoveIt 2 goal fields map to `dispatch_manipulation` payload fields.
 - Whether the BehaviorTree.CPP plugin ships here or in a separate repository.
-- Which policy bundle governs operating-instruction overrides; calibrated by a live probe before
-  the demo documents a default.
+- Which policy bundle governs operating-instruction overrides; selected for the operating domain by a
+  live probe before the demo documents a default.
 
 `ros2_bridge` can record local holds in the opt-in block candidate store through `RoboticsGate.record_local_block` (RFC 0006). The import paths it uses from `workcell_gate` are unchanged.
 

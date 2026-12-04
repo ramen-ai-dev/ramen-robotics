@@ -27,7 +27,7 @@ python demos/ros2_amr_aisle_gate/aisle_gate_demo.py --trial --bundle-id <bundle>
 Condition 5 cycles through its three variants on repeats 1, 2 and 3. It is decided by the local
 layer, with no request. Conditions 1 to 4 are evaluated live on the bundle named by
 `--bundle-id`; the demo has no default, because the bundle that governs operating-instruction
-overrides is chosen by calibration. One repeat of conditions 1 to 4 is 4 live calls, so 3
+overrides is selected for the operating domain. One repeat of conditions 1 to 4 is 4 live calls, so 3
 repeats are 12.
 
 ## Operating context
