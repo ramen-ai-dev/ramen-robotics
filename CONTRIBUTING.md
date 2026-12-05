@@ -13,8 +13,11 @@ that contributors design and own. This file covers the rules every pull request 
    *Module RFC* issue before writing code. Agree on the public interface, the placement
    between planner and controller, and the test plan.
 3. **Build on ramen foundry; never copy it.** Import `IndustrialAutomationAgent`,
-   `ManipulationDispatchPayload`, `TrialComplianceClient`, `signed_verdict_problem` and the
-   ramen-ai-core clients. CI fails on any re-definition of these symbols.
+   `ManipulationDispatchPayload`, `TrialComplianceClient`, `signed_verdict_problem`, the block
+   candidate store (`BlockStore`, `SqliteBlockStore`, `BlockObservation`, `BlockRecorder`,
+   `BlockStoreError`, `RecordResult`), the scrubber (`scrub`, `scrub_for_storage`,
+   `ScrubbingFilter`) and the ramen-ai-core clients. CI fails on any re-definition of these
+   symbols.
 4. **Hold is the default.** Only `Outcome.RELEASED` lets a host tool reach a controller. A
    module never retries a BLOCK, never falls back from the trial to a key or back, and never
    calls the gate inside a control-rate loop.

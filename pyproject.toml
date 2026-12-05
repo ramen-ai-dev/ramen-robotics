@@ -23,13 +23,13 @@ classifiers = [
 ]
 # langchain-core and langgraph arrive pinned through ramen-foundry.
 dependencies = [
-    "ramen-foundry>=0.2.8,<0.3",
+    "ramen-foundry>=0.3.0,<0.4",
     "ramen-ai-core>=0.3.5,<0.5",
 ]
 
 [project.optional-dependencies]
-simulation = ["ramen-foundry[simulation]>=0.2.8,<0.3"]
-data = ["ramen-foundry[data]>=0.2.8,<0.3"]
+simulation = ["ramen-foundry[simulation]>=0.3.0,<0.4"]
+data = ["ramen-foundry[data]>=0.3.0,<0.4"]
 dev = [
     "pytest==9.2.0",
     "ruff==0.17.6",

@@ -91,8 +91,10 @@ training, in two layers.
      repeating requests. It supports the block candidate store.
    - `FoundryEpisodeEvaluator` (DataFrames, needs the `data` extra) calls
      `ramen_foundry.data.filter_dataframe` unchanged and adds no evaluation logic. It keeps a row
-     only when the verdict is allowed and `receipt_verified` is true, because strict exclusion
-     alone does not check the receipt.
+     only when the verdict is allowed and `receipt_verified` is true. From ramen foundry 0.3.0
+     `filter_dataframe` fails closed on an unverified receipt by default
+     (`require_verified_receipt=True`) and the evaluator never turns that off, so a batch with an
+     unverified receipt is held whole as `RECEIPT_UNVERIFIED`.
 
 Only the named text columns and the episode id are evaluated. Trajectory arrays stay local.
 

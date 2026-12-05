@@ -6,8 +6,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
-from ramen_robotics.gate import OperatingContext, RoboticsGate
-from ramen_robotics.gate.block_store import BlockStore
+from ramen_robotics.gate import BlockStore, OperatingContext, RoboticsGate
 
 from .chunk_filter import ChunkFilter, EnvelopeSlot
 from .geometry import Point

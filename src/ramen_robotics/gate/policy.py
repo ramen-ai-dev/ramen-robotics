@@ -13,9 +13,9 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from ramen_foundry import INDUSTRIAL_IOT_ACTUATION_INVARIANCE_BUNDLE_ID
+from ramen_foundry.core.scrub import scrub
 
 from .config import GateConfigError
-from .scrub import scrub
 
 Validator = Callable[[Mapping[str, Any]], "str | None"]
 EngineKind = Literal["industrial_agent", "tool_node"]

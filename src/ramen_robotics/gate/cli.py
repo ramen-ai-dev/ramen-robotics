@@ -7,10 +7,10 @@ from collections.abc import Mapping
 from typing import Any
 
 from langchain_core.tools import BaseTool
+from ramen_foundry.core.sqlite_block_store import SqliteBlockStore
 
 from .config import resolve_config
 from .gate import RoboticsGate
-from .sqlite_block_store import SqliteBlockStore
 
 TRIAL_NOTE = "no API key is read or sent; the allowance is about 10 requests per day per network"
 

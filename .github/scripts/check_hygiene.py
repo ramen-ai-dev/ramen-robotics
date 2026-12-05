@@ -34,8 +34,11 @@ PATH_PATTERN = re.compile(r"(?:/Users/[A-Za-z0-9._-]+|/home/[a-z][a-z0-9._-]*|[A
 # ramen foundry and ramen-ai-core own these; ramen robotics imports them.
 CORE_DEFINITION = re.compile(
     r"^\s*(?:class\s+(?:IndustrialAutomationAgent|ManipulationDispatchPayload|TrialComplianceClient"
-    r"|RamenToolNode|RamenTrialClient|RamenClient)\b"
-    r"|def\s+(?:signed_verdict_problem|signed_allow_problem|manipulation_payload_problem|is_trial_receipt_id)\b)",
+    r"|RamenToolNode|RamenTrialClient|RamenClient"
+    r"|BlockStore|SqliteBlockStore|BlockObservation|BlockRecorder|BlockStoreError|RecordResult"
+    r"|ScrubbingFilter)\b"
+    r"|def\s+(?:signed_verdict_problem|signed_allow_problem|manipulation_payload_problem|is_trial_receipt_id"
+    r"|scrub|scrub_for_storage|live_block|local_hold)\b)",
     re.MULTILINE,
 )
 

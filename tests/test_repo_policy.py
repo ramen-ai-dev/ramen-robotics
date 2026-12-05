@@ -51,6 +51,11 @@ def test_hygiene_flags_planted_violations(tmp_path: Path) -> None:
         _write(tmp_path, "h.py", "import os\nload_" + "dotenv()\n"),
         _write(tmp_path, "pyproject.toml", 'dependencies = ["python-' + 'dotenv>=1.0"]\n'),
         _write(tmp_path, "requirements-dev.txt", "python-" + "dotenv\n"),
+        _write(tmp_path, "i.py", "class " + "SqliteBlockStore:\n    pass\n"),
+        _write(tmp_path, "j.py", "class " + "BlockObservation:\n    pass\n"),
+        _write(tmp_path, "k.py", "def " + "scrub_for_storage(text):\n    return text\n"),
+        _write(tmp_path, "l.py", "def " + "scrub(text, secrets=()):\n    return text\n"),
+        _write(tmp_path, "m.py", "class " + "BlockRecorder:\n    pass\n"),
     ]
     findings = hygiene.scan(tmp_path, files)
     for name in (
@@ -65,6 +70,11 @@ def test_hygiene_flags_planted_violations(tmp_path: Path) -> None:
         "h.py",
         "pyproject.toml",
         "requirements-dev.txt",
+        "i.py",
+        "j.py",
+        "k.py",
+        "l.py",
+        "m.py",
     ):
         assert any(finding.startswith(name) for finding in findings), name
 
@@ -75,6 +85,16 @@ def test_hygiene_allows_prose_about_dotenv(tmp_path: Path) -> None:
         _write(tmp_path, "ok.py", "value = os.environ.get('RAMEN_API_KEY')\n"),
     ]
     assert hygiene.scan(tmp_path, files) == []
+
+
+def test_hygiene_allows_importing_the_foundry_store_and_scrubber(tmp_path: Path) -> None:
+    source = (
+        "from ramen_foundry.core import BlockObservation, BlockRecorder, SqliteBlockStore\n"
+        "from ramen_foundry.core.block_store import scrub_for_storage\n"
+        "from ramen_foundry.core.scrub import scrub\n"
+        "class SpyStore:\n    def record(self, observation):\n        return scrub_for_storage(str(observation))\n"
+    )
+    assert hygiene.scan(tmp_path, [_write(tmp_path, "ok.py", source)]) == []
 
 
 def test_hygiene_allows_placeholders(tmp_path: Path) -> None:

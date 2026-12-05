@@ -39,7 +39,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[simulation]"        # or `pip install -e .` without MuJoCo
 ```
 
-This installs [`ramen-foundry`](https://pypi.org/project/ramen-foundry/) 0.2.8 or newer from
+This installs [`ramen-foundry`](https://pypi.org/project/ramen-foundry/) 0.3.0 or newer from
 PyPI. ramen robotics builds on its published API and contains no copy of it.
 
 ## Quickstart
@@ -140,14 +140,16 @@ The store records verified BLOCK verdicts (layer 2) and local holds that modules
 near-identical blocks (same fingerprint, Jaccard similarity of at least 0.80) increment
 `occurrence_count` on the first occurrence. Credentials and token-like values are redacted before
 anything is written. Argument values are otherwise stored as they were sent, so keep the file on
-storage with matching access controls. Demos take `--block-store PATH`. See
+storage with matching access controls. Demos take `--block-store PATH`. The store is ramen
+foundry's `SqliteBlockStore` (`ramen_foundry.core`, 0.3.0 or newer), re-exported from
+`ramen_robotics.gate`; export lines use the `ramen-foundry.block-candidates/1` field names. See
 [RFC 0006](docs/rfcs/0006-block-store.md).
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `src/ramen_robotics/gate/` | `RoboticsGate`, receipt checks, release guard, audit trail, scrubbing |
+| `src/ramen_robotics/gate/` | `RoboticsGate`, receipt checks, release guard, audit trail; re-exports ramen foundry's block store and scrubber |
 | `src/ramen_robotics/vla_guard/` | `VlaGuard`: skill gate (System 2), local chunk filter (System 1), deferred hold records |
 | `src/ramen_robotics/workcell_gate/` | `WorkcellGate`: industry-neutral cell state contract, workcell pre-checks with a plugin hook, hash-chained journal, dossier exporter |
 | `src/ramen_robotics/mission_and_data/` | `MissionGate`: platform-neutral mission pre-checks and a gated upload; `TrajectoryCurator`: offline trajectory curation and episode review with a standard library path and an optional ramen foundry data path |

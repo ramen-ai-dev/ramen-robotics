@@ -4,13 +4,16 @@ Needs the ``data`` extra (``pip install "ramen-robotics[data]"``, which brings p
 this package imports pandas until a :class:`FoundryEpisodeEvaluator` runs, so the standard library
 path works without it.
 
-``filter_dataframe`` with strict exclusion keeps every row whose verdict is allowed. It does not
-check the receipt, and its keyed client does not require one. This module keeps an episode only
-when the row's ``receipt_verified`` is also true; the curator holds the rest.
+``filter_dataframe`` with strict exclusion keeps every row whose verdict is allowed. Since ramen
+foundry 0.3.0 it also fails closed: with its default ``require_verified_receipt=True`` a verdict
+whose receipt is not verified evidence of that verdict for the exact row raises, and this module
+never turns that off. The curator still keeps an episode only when the row's ``receipt_verified``
+is true and holds the rest.
 
 ``filter_dataframe`` stops the whole batch on any failure and returns nothing, and in the keyless
 trial it stops a batch that is larger than the remaining allowance. So the evaluator sends small
-batches (one row in the trial) and holds the unevaluated rest of a run that stopped.
+batches (one row in the trial) and holds the unevaluated rest of a run that stopped. A batch that
+failed on a receipt is held whole with ``RECEIPT_UNVERIFIED``.
 """
 
 from __future__ import annotations
@@ -39,6 +42,7 @@ DEFAULT_BUNDLE_ID = "ramen__industrial_iot_actuation_invariance"
 DEFAULT_BATCH_SIZE = 10
 DEFAULT_TRIAL_INTERVAL_S = 2.0
 ID_COLUMN = "episode_id"
+RECEIPT_FAILURE_MARKER = "receipt was not verified"
 
 
 class DataExtraMissingError(ImportError):
@@ -183,7 +187,16 @@ class FoundryEpisodeEvaluator:
             result = self._data.filter_dataframe(frame, **options)
         except Exception as error:  # the batch stops as a whole: nothing in it is kept
             limited = isinstance(error.__cause__, TrialLimitError)
-            code = "HOLD_TRIAL_LIMIT" if limited else "EVALUATION_FAILED"
+            receipt_failed = isinstance(error, self._data.FiltrationError) and RECEIPT_FAILURE_MARKER in str(
+                error
+            )
+            code = (
+                "HOLD_TRIAL_LIMIT"
+                if limited
+                else "RECEIPT_UNVERIFIED"
+                if receipt_failed
+                else "EVALUATION_FAILED"
+            )
             reason = " ".join(str(error).split())[:300] or type(error).__name__
             for episode in batch:
                 on_result(episode, _held(code, reason))

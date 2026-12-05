@@ -26,17 +26,18 @@ from typing import Any, Protocol
 from langchain_core.tools import BaseTool
 from ramen_ai import RamenClient, TrialLimitError
 from ramen_foundry import TrialComplianceClient
+from ramen_foundry.core.block_capture import BlockRecorder
+from ramen_foundry.core.block_store import BlockStore
+from ramen_foundry.core.scrub import scrub
 from ramen_foundry.trial import describe_trial_limit
 
 from .audit import AuditTrail
-from .block_capture import BlockRecorder
-from .block_store import BlockObservation, BlockStore
+from .block_hooks import pending_block, record_local_findings
 from .config import GateConfig, GateConfigError, resolve_config
 from .engine import MANIPULATION_TOOL_NAME, build_engine
 from .hold import HoldSignal, ReleaseGuard
 from .policy import GatePolicy
 from .receipts import ReceiptClass, extract_receipt, receipt_class, receipt_problem
-from .scrub import scrub
 
 logger = logging.getLogger("ramen_robotics.gate")
 
@@ -279,7 +280,7 @@ class RoboticsGate:
     ) -> GateDecision:
         """Evaluate one resolved tool call and release it to the host tool only on a verified ALLOW."""
         call_id = tool_call_id or f"{tool_name}-direct"
-        pending: BlockObservation | None = None
+        pending: Callable[[], None] | None = None
         with self._lock:
             local_problem = self._engine.local_problem(tool_name, payload, self._secrets)
             if local_problem is None and self.config.mode != "local":
@@ -313,14 +314,7 @@ class RoboticsGate:
                 tool_name, call_id, state, capture, local_problem, command_error, output, latency_ms
             )
             self._record(decision, capture)
-            if self._blocks is not None:
-                pending = self._blocks.observe(
-                    decision,
-                    payload,
-                    local_problem,
-                    capture.input_text if capture is not None else None,
-                    capture.verdict if capture is not None else None,
-                )
+            pending = pending_block(self._blocks, decision, payload, local_problem, capture)
             logger.info(
                 "dispatch tool=%s id=%s outcome=%s receipt=%s class=%s latency_ms=%.1f",
                 decision.tool_name,
@@ -330,8 +324,8 @@ class RoboticsGate:
                 decision.receipt_class,
                 decision.latency_ms,
             )
-        if pending is not None and self._blocks is not None:  # after the gate lock is released
-            self._blocks.capture(pending)
+        if pending is not None:  # after the gate lock is released
+            pending()
         return decision
 
     def record_local_block(
@@ -348,7 +342,10 @@ class RoboticsGate:
         Each finding is a mapping with a ``code`` and optionally ``check`` and ``detail``.
         """
         if self._blocks is not None and findings:
-            self._blocks.record_local(tool_name, arguments, findings, steering)
+            bundle_id = ",".join(self._policy.bundle_ids)
+            record_local_findings(
+                self._blocks, bundle_id, tool_name, arguments, findings, steering, self._secrets, logger
+            )
 
     # -- release guard callbacks -------------------------------------------------
 

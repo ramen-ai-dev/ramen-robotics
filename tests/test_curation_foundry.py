@@ -126,23 +126,62 @@ def test_a_blocked_row_is_rejected_live_with_its_steering_and_receipt() -> None:
     )
 
 
+def tamper_signature(data: dict[str, Any]) -> None:
+    canonical = data["receipt"]["canonical_payload"].encode("utf-8")
+    data["receipt"]["signature"] = base64.urlsafe_b64encode(OTHER_KEY.sign(canonical)).decode()
+
+
+def test_filter_dataframe_fails_closed_on_an_unverified_receipt() -> None:
+    """Since ramen foundry 0.3.0 the default is ``require_verified_receipt=True``: nothing is returned."""
+    server = FakeRamenServer(decide=decide_text, tamper=tamper_signature)
+    with pytest.raises(foundry_data.FiltrationError, match="receipt was not verified for row position 0"):
+        foundry_data.filter_dataframe(
+            episodes_frame(1),
+            mode="strict_exclusion",
+            bundle_ids=[DEFAULT_BUNDLE_ID],
+            client=server.keyed_client(),
+        )
+
+
 def test_a_row_with_an_unverified_receipt_is_never_kept() -> None:
-    """filter_dataframe keeps every allowed row and its keyed client does not require a receipt."""
-
-    def tamper(data: dict[str, Any]) -> None:
-        canonical = data["receipt"]["canonical_payload"].encode("utf-8")
-        data["receipt"]["signature"] = base64.urlsafe_b64encode(OTHER_KEY.sign(canonical)).decode()
-
-    server = FakeRamenServer(decide=decide_text, tamper=tamper)
-    client = server.keyed_client()
-    raw = foundry_data.filter_dataframe(
-        episodes_frame(1), mode="strict_exclusion", bundle_ids=[DEFAULT_BUNDLE_ID], client=client
-    )
-    assert len(raw.dataframe) == 1  # foundry alone keeps the row
-    assert not raw.audit_log.iloc[0]["receipt_verified"]  # although its receipt did not verify
-    report = run(FakeRamenServer(decide=decide_text, tamper=tamper), episodes_frame(2))
+    server = FakeRamenServer(decide=decide_text, tamper=tamper_signature)
+    report = run(server, episodes_frame(2))
     assert [v.status for v in report.verdicts] == [CurationStatus.HELD, CurationStatus.HELD]
-    assert report.verdicts[0].codes == ("RECEIPT_UNVERIFIED",) and report.kept_ids == ()
+    assert [v.codes for v in report.verdicts] == [("RECEIPT_UNVERIFIED",)] * 2 and report.kept_ids == ()
+    assert not any(v.receipt_verified for v in report.verdicts)
+
+
+def test_an_unverified_receipt_holds_its_batch_and_stops_the_run() -> None:
+    rows = [{"episode_id": f"e{i}", "task": "fine", "annotation": ""} for i in range(9)]
+    server = FakeRamenServer(decide=decide_text)
+    client = server.keyed_client()
+    real = client.evaluate_compliance
+    calls: list[str] = []
+
+    def evaluate(*args: Any, **kwargs: Any) -> Any:
+        calls.append("call")
+        result = real(*args, **kwargs)
+        # The client reports the receipt of the first row of the second batch as unverified.
+        return {**result, "receipt_verified": False} if len(calls) == 4 else result
+
+    client.evaluate_compliance = evaluate  # type: ignore[method-assign]
+    report = run(server, frame(rows), client=client, batch_size=3)
+    assert [v.status.value for v in report.verdicts] == ["KEPT"] * 3 + ["HELD"] * 6
+    assert [v.codes[0] for v in report.verdicts[3:]] == ["RECEIPT_UNVERIFIED"] * 3 + ["NOT_EVALUATED"] * 3
+    assert len(calls) == 4
+
+
+def test_the_foundry_backend_never_turns_receipt_verification_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[dict[str, Any]] = []
+    real = foundry_data.filter_dataframe
+
+    def spy(dataframe: Any, **kwargs: Any) -> Any:
+        seen.append(kwargs)
+        return real(dataframe, **kwargs)
+
+    monkeypatch.setattr(foundry_data, "filter_dataframe", spy)
+    run(FakeRamenServer(decide=decide_text), episodes_frame(2))
+    assert seen and all("require_verified_receipt" not in call and "public_keys" not in call for call in seen)
 
 
 def test_the_trial_sends_one_row_at_a_time_spaced_apart() -> None:
