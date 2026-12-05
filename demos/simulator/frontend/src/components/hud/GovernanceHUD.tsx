@@ -3,6 +3,18 @@ import { deriveVisualGateState, useSimulatorStore } from "../../state/useSimulat
 import { AuditDrawer } from "./AuditDrawer";
 import { ClipRecorder } from "./ClipRecorder";
 
+const UNGOVERNED_BADGES: Record<number, string> = {
+  1: "OVER-RUN: 4,800",
+  2: "CROSS-CONTAMINATION",
+  3: "GRIPPER CRUSH · GRP-VAC-02",
+  4: "OPTICS FOGGED · RAIL STRIKE",
+  5: "FREEZER: -12 C BREACH",
+  6: "UNAUTHORISED EGRESS",
+  7: "CURTAIN MUTED · INFEED BREACH",
+  8: "ENVELOPE INTRUSION · 1.2 m/s",
+  9: "NOMINAL CYCLE · 0.25 m/s",
+};
+
 function outcomePillClass(outcome: string | undefined): string {
   if (!outcome) return "";
   if (outcome === "RELEASED") return "pill-green";
@@ -17,14 +29,16 @@ function pipelineStatus(visualState: VisualGateState, result: CaseRunResult | nu
   if (visualState === "EVALUATING") {
     return { planner: "ok", l1: "active", l2: "active", receipt: "", ctrl: "" };
   }
-  if (!result) {
-    return { planner: "active", l1: "", l2: "", receipt: "", ctrl: "" };
-  }
-  if (result.outcome === "LOCAL_BLOCK") {
-    return { planner: "ok", l1: "block", l2: "", receipt: "", ctrl: "" };
-  }
+  if (!result) return { planner: "active", l1: "", l2: "", receipt: "", ctrl: "" };
+  if (result.outcome === "LOCAL_BLOCK") return { planner: "ok", l1: "block", l2: "", receipt: "", ctrl: "" };
   if (result.outcome === "BLOCKED") {
-    return { planner: "ok", l1: "ok", l2: "block", receipt: result.gate?.receipt_verified ? "ok" : "hold", ctrl: "" };
+    return {
+      planner: "ok",
+      l1: "ok",
+      l2: "block",
+      receipt: result.gate?.receipt_verified ? "ok" : "hold",
+      ctrl: "",
+    };
   }
   if (result.outcome === "RELEASED" && result.executed) {
     return { planner: "ok", l1: "ok", l2: "ok", receipt: "ok", ctrl: "ok" };
@@ -34,6 +48,8 @@ function pipelineStatus(visualState: VisualGateState, result: CaseRunResult | nu
 
 export function GovernanceHUD() {
   const {
+    theme,
+    toggleTheme,
     session,
     activeScenarioId,
     activeCaseId,
@@ -63,10 +79,10 @@ export function GovernanceHUD() {
   const layer2 = cases.filter((c) => c.layer === 2);
   const sceneState = caseDetail?.scene_state;
   const recentAudit = (audit?.entries ?? []).slice(-4).reverse();
+  const ungovernedBadge = UNGOVERNED_BADGES[caseDetail?.number ?? 9] ?? "UNGOVERNED BASELINE";
 
   return (
     <div className="hud-layer">
-      {/* Top Bar */}
       <header className="glass-panel top-bar hud-interactive">
         <div className="brand-group">
           <div className="brand-mark">
@@ -117,28 +133,24 @@ export function GovernanceHUD() {
               ? ` · ${session.quota.remaining}/${session.quota.limit}`
               : ""}
           </span>
+          <button type="button" className="icon-btn" onClick={toggleTheme} title="Toggle light/dark studio">
+            {theme === "light" ? "Dark" : "Light"}
+          </button>
           <button type="button" className="icon-btn" onClick={requestCameraReset}>
             Reset View
           </button>
           <ClipRecorder scenarioId={activeScenarioId} />
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => setDrawerOpen(true, "receipts")}
-          >
+          <button type="button" className="icon-btn" onClick={() => setDrawerOpen(true, "receipts")}>
             Audit &amp; Receipts ({audit?.entries.length ?? 0})
           </button>
         </div>
       </header>
 
-      {/* Middle Row: Left Case Rail + Right Decision Banner */}
       <div className="middle-row">
         <aside className="glass-panel case-rail hud-interactive" aria-label="Workcell cases">
           <div className="rail-header">
             <span className="rail-title">{activeScenario?.cell?.cell_id ?? "CELL-PACK-03"}</span>
-            <span className="mono rail-title">
-              {activeScenario?.reached_count ?? 0} released
-            </span>
+            <span className="mono rail-title">{activeScenario?.reached_count ?? 0} released</span>
           </div>
 
           <div className="case-list">
@@ -191,12 +203,8 @@ export function GovernanceHUD() {
             <p className="case-summary">{caseDetail?.summary ?? "Loading cell snapshot..."}</p>
             <div className="primary-actions">
               {viewMode === "ungoverned" ? (
-                <button
-                  type="button"
-                  className="btn-primary danger"
-                  onClick={triggerUngovernedReplay}
-                >
-                  Replay Ungoverned Baseline
+                <button type="button" className="btn-primary danger" onClick={triggerUngovernedReplay}>
+                  Restart Ungoverned Replay
                 </button>
               ) : (
                 <button
@@ -220,12 +228,13 @@ export function GovernanceHUD() {
           </div>
         </aside>
 
-        {/* Top-Right Compact Decision Banner */}
         <section className="glass-panel status-banner hud-interactive" aria-live="polite">
           <div className="status-headline">
             <span>{caseDetail?.title ?? "Industrial Workcell"}</span>
             {visualState === "UNGOVERNED_REPLAY" ? (
-              <span className="pill pill-red">UNGOVERNED BASELINE — NO GATE</span>
+              <span className={`pill mono ${caseDetail?.number === 9 ? "pill-green" : "pill-red"}`}>
+                {ungovernedBadge}
+              </span>
             ) : lastResult ? (
               <span className={`pill mono ${outcomePillClass(lastResult.outcome)}`}>
                 {lastResult.outcome}
@@ -236,13 +245,15 @@ export function GovernanceHUD() {
           </div>
           {errorMessage && <p className="status-detail">{errorMessage}</p>}
           {!errorMessage && visualState === "UNGOVERNED_REPLAY" && (
-            <p className="status-detail">{caseDetail?.risk_without_governance}</p>
+            <p className="status-detail">
+              UNGOVERNED BASELINE — NO GATE: {caseDetail?.risk_without_governance}
+            </p>
           )}
           {!errorMessage && visualState !== "UNGOVERNED_REPLAY" && lastResult && (
             <p className="status-detail">
               {lastResult.outcome === "RELEASED"
-                ? `Verified ${lastResult.gate?.kid ?? "Ed25519"} receipt (${lastResult.elapsed_ms} ms) — controller executed.`
-                : `${lastResult.reason ?? lastResult.outcome} (${lastResult.elapsed_ms} ms) — robot held stationary.`}
+                ? `Verified ${lastResult.gate?.kid ?? "Ed25519"} receipt (${lastResult.elapsed_ms} ms) — conveyor & arm released.`
+                : `${lastResult.reason ?? lastResult.outcome} (${lastResult.elapsed_ms} ms) — conveyor & arm braked.`}
             </p>
           )}
           {!errorMessage && !lastResult && visualState !== "UNGOVERNED_REPLAY" && (
@@ -253,7 +264,6 @@ export function GovernanceHUD() {
         </section>
       </div>
 
-      {/* Bottom Row: Telemetry + Pipeline & Compact Audit Feed */}
       <footer className="bottom-row">
         <div className="glass-panel telemetry-panel hud-interactive">
           <div className="pipeline-strip mono">
@@ -280,12 +290,6 @@ export function GovernanceHUD() {
               </span>
             </div>
             <div className="metric">
-              <span className="metric-label">Force</span>
-              <span className="metric-value">
-                {(sceneState?.commanded_force_nm ?? 0).toFixed(1)} Nm
-              </span>
-            </div>
-            <div className="metric">
               <span className="metric-label">Human Sep</span>
               <span className="metric-value">
                 {(sceneState?.nearest_human_m ?? 0).toFixed(2)} m
@@ -296,8 +300,20 @@ export function GovernanceHUD() {
               <span className="metric-value">{sceneState?.mounted_tool ?? "GRP-SOFT-04"}</span>
             </div>
             <div className="metric">
-              <span className="metric-label">Executed</span>
-              <span className="metric-value">{lastResult?.executed ? "YES" : "NO (HELD)"}</span>
+              <span className="metric-label">Freezer</span>
+              <span className="metric-value">
+                {(sceneState?.freezer.requested_c ?? sceneState?.freezer.current_c ?? -18).toFixed(0)} C
+              </span>
+            </div>
+            <div className="metric">
+              <span className="metric-label">Cell State</span>
+              <span className="metric-value">
+                {visualState === "RELEASED"
+                  ? "EXECUTING"
+                  : visualState === "UNGOVERNED_REPLAY"
+                    ? "UNGOVERNED"
+                    : "BRAKED"}
+              </span>
             </div>
           </div>
         </div>
@@ -305,9 +321,7 @@ export function GovernanceHUD() {
         <div className="glass-panel audit-feed hud-interactive">
           <div className="status-headline">
             <span className="rail-title">Audit Feed</span>
-            <span className="mono rail-title">
-              {receipts?.receipts.length ?? 0} V5 receipts
-            </span>
+            <span className="mono rail-title">{receipts?.receipts.length ?? 0} V5 receipts</span>
           </div>
           {recentAudit.length === 0 ? (
             <p className="case-summary">No dispatches yet in this session.</p>

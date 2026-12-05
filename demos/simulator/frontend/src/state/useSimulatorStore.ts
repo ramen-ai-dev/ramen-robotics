@@ -12,8 +12,10 @@ import type {
 } from "../api/types";
 
 export type GovernanceViewMode = "governed" | "ungoverned";
+export type ThemeMode = "light" | "dark";
 
 interface SimulatorStore {
+  theme: ThemeMode;
   session: SessionSnapshot | null;
   activeScenarioId: string;
   activeCaseId: string;
@@ -30,6 +32,7 @@ interface SimulatorStore {
   errorMessage: string | null;
   cameraResetSeq: number;
   motionTriggerSeq: number;
+  toggleTheme: () => void;
   initialize: () => Promise<void>;
   selectScenario: (scenarioId: string) => void;
   selectCase: (caseId: string) => Promise<void>;
@@ -71,6 +74,7 @@ export function deriveVisualGateState(
 }
 
 export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
+  theme: "light",
   session: null,
   activeScenarioId: "workcell",
   activeCaseId: "case-8",
@@ -87,6 +91,10 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
   errorMessage: null,
   cameraResetSeq: 0,
   motionTriggerSeq: 0,
+
+  toggleTheme: () => {
+    set((state) => ({ theme: state.theme === "light" ? "dark" : "light" }));
+  },
 
   initialize: async () => {
     try {
@@ -120,7 +128,13 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
 
   selectCase: async (caseId) => {
     const scenarioId = get().activeScenarioId;
-    set({ activeCaseId: caseId, ungovernedPlaying: false, errorMessage: null });
+    const isUngoverned = get().viewMode === "ungoverned";
+    set((state) => ({
+      activeCaseId: caseId,
+      ungovernedPlaying: isUngoverned,
+      motionTriggerSeq: isUngoverned ? state.motionTriggerSeq + 1 : state.motionTriggerSeq,
+      errorMessage: null,
+    }));
     try {
       const detail = await simulatorApi.getCase(scenarioId, caseId);
       set({ caseDetail: detail, lastResult: detail.result });
@@ -130,7 +144,11 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
   },
 
   setViewMode: (mode) => {
-    set({ viewMode: mode, ungovernedPlaying: false });
+    set((state) => ({
+      viewMode: mode,
+      ungovernedPlaying: mode === "ungoverned",
+      motionTriggerSeq: mode === "ungoverned" ? state.motionTriggerSeq + 1 : state.motionTriggerSeq,
+    }));
   },
 
   dispatchActiveCase: async () => {
