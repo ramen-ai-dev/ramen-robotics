@@ -31,6 +31,11 @@ MUJOCO_LOG.TXT
 *.avi
 *.webm
 
+# 3D governance simulator frontend build and packages
+demos/simulator/frontend/node_modules/
+demos/simulator/frontend/dist/
+demos/simulator/frontend/package-lock.json
+
 # OS and editors
 .DS_Store
 .idea/

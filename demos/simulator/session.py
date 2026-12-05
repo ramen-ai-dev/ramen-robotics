@@ -1,0 +1,212 @@
+"""Socket-free session manager for the 3D robotics governance simulator."""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from ramen_robotics.gate import BlockStore, SqliteBlockStore, describe_mode
+
+try:
+    from demos.simulator.scenarios.base import DEFAULT_BUNDLE_ID, MODES, Mode, ScenarioRunner, SessionError
+    from demos.simulator.scenarios.workcell import WorkcellRunner
+except ModuleNotFoundError:  # pragma: no cover - direct script execution
+    from scenarios.base import (  # type: ignore[no-redef]
+        DEFAULT_BUNDLE_ID,
+        MODES,
+        Mode,
+        ScenarioRunner,
+        SessionError,
+    )
+    from scenarios.workcell import WorkcellRunner  # type: ignore[no-redef]
+
+API_KEY_ENV = "RAMEN_API_KEY"
+DEFAULT_RUN_ROOT = Path("out") / "simulator"
+MODE_LABELS: dict[Mode, str] = {
+    "local": "LOCAL",
+    "trial": "TRIAL",
+    "keyed": "KEYED",
+}
+PLANNED_SCENARIOS: tuple[dict[str, Any], ...] = (
+    {
+        "scenario_id": "amr_zone",
+        "title": "Warehouse AMR Zone Gate",
+        "subtitle": "ros2_bridge NavGoalGate (aisle-C closure & signed release)",
+        "module": "ramen_robotics.ros2_bridge",
+        "implemented": False,
+        "milestone": "M3",
+    },
+    {
+        "scenario_id": "vla_manipulation",
+        "title": "Dual-System VLA Manipulation",
+        "subtitle": "vla_guard System 2 skill envelope + System 1 chunk filter",
+        "module": "ramen_robotics.vla_guard",
+        "implemented": False,
+        "milestone": "M3",
+    },
+    {
+        "scenario_id": "mission_curation",
+        "title": "Autonomous Mission & Curation",
+        "subtitle": "mission_and_data MissionGate geofences + TrajectoryCurator",
+        "module": "ramen_robotics.mission_and_data",
+        "implemented": False,
+        "milestone": "M4",
+    },
+)
+
+
+class ModeError(ValueError):
+    """Raised when the requested mode is incompatible with the process environment."""
+
+
+def mode_environment(mode: Mode, environ: Mapping[str, str]) -> dict[str, str]:
+    """Read RAMEN_API_KEY strictly from the process environment in keyed mode; strip it otherwise."""
+    env = dict(environ)
+    if mode == "keyed":
+        if not env.get(API_KEY_ENV, "").strip():
+            raise ModeError(f"--keyed requires {API_KEY_ENV} in the process environment")
+        return env
+    env.pop(API_KEY_ENV, None)
+    return env
+
+
+class _Exclusive:
+    """Acquire a non-blocking lock so concurrent live evaluations never queue behind one another."""
+
+    def __init__(self, lock: threading.Lock) -> None:
+        self._lock = lock
+
+    def __enter__(self) -> None:
+        if not self._lock.acquire(blocking=False):
+            raise SessionError("busy", "another governance evaluation is running; wait for completion")
+
+    def __exit__(self, *_: object) -> None:
+        self._lock.release()
+
+
+class SimulatorSession:
+    """Owns active scenario runners, optional SQLite block store, and exclusive dispatch locking."""
+
+    def __init__(
+        self,
+        mode: Mode,
+        *,
+        environ: Mapping[str, str],
+        run_root: Path = DEFAULT_RUN_ROOT,
+        client: Any = None,
+        gate_options: Mapping[str, Any] | None = None,
+        block_store_path: Path | None = None,
+        nav_bundle_id: str = DEFAULT_BUNDLE_ID,
+        mission_bundle_id: str = DEFAULT_BUNDLE_ID,
+        allow_trial_dossier: bool = False,
+    ) -> None:
+        if mode not in MODES:
+            raise ValueError(f"unknown mode: {mode!r}")
+        self.mode: Mode = mode
+        self.nav_bundle_id = nav_bundle_id
+        self.mission_bundle_id = mission_bundle_id
+        self._lock = threading.Lock()
+        self._block_store_path = Path(block_store_path) if block_store_path is not None else None
+        self._block_store: BlockStore | None = (
+            SqliteBlockStore(str(self._block_store_path)) if self._block_store_path is not None else None
+        )
+        try:
+            workcell = WorkcellRunner(
+                mode,
+                environ=environ,
+                run_root=run_root,
+                client=client,
+                gate_options=gate_options,
+                block_store=self._block_store,
+                allow_trial_dossier=allow_trial_dossier,
+            )
+        except BaseException:
+            if self._block_store is not None:
+                self._block_store.close()
+            raise
+        self._runners: dict[str, ScenarioRunner] = {workcell.scenario_id: workcell}
+
+    @property
+    def workcell(self) -> WorkcellRunner:
+        runner = self._runners["workcell"]
+        assert isinstance(runner, WorkcellRunner)
+        return runner
+
+    @property
+    def busy(self) -> bool:
+        return self._lock.locked()
+
+    def close(self) -> None:
+        for runner in self._runners.values():
+            runner.close()
+        if self._block_store is not None:
+            self._block_store.close()
+
+    def _runner(self, scenario_id: str) -> ScenarioRunner:
+        runner = self._runners.get(scenario_id)
+        if runner is None:
+            raise SessionError("not_found", f"scenario {scenario_id!r} is not active in V0", status=404)
+        return runner
+
+    def endpoint(self) -> str | None:
+        config = self.workcell.gate.config
+        if config.mode == "trial":
+            return f"{config.base_url}/api/v1/paas/try"
+        if config.mode == "keyed":
+            return f"{config.base_url}/api/v1/paas/evaluate"
+        return None
+
+    def mode_line(self) -> str:
+        return describe_mode(self.workcell.gate)
+
+    def trial_quota(self) -> dict[str, Any]:
+        return self.workcell.trial_quota()
+
+    def block_store_summary(self) -> dict[str, Any]:
+        if self._block_store is None:
+            return {"enabled": False, "count": 0}
+        count = getattr(self._block_store, "count", lambda: 0)()
+        return {"enabled": True, "count": int(count)}
+
+    def session_view(self) -> dict[str, Any]:
+        scenarios = [runner.summary_view() for runner in self._runners.values()]
+        scenarios.extend(PLANNED_SCENARIOS)
+        return {
+            "brand": "ramen robotics",
+            "mode": self.mode,
+            "mode_label": MODE_LABELS[self.mode],
+            "mode_line": self.mode_line(),
+            "endpoint": self.endpoint(),
+            "quota": self.trial_quota(),
+            "block_store": self.block_store_summary(),
+            "nav_bundle_id": self.nav_bundle_id,
+            "mission_bundle_id": self.mission_bundle_id,
+            "busy": self.busy,
+            "scenarios": scenarios,
+        }
+
+    def case_view(self, scenario_id: str, case_id: str) -> dict[str, Any]:
+        return self._runner(scenario_id).case_view(case_id)
+
+    def run_case(self, scenario_id: str, case_id: str) -> dict[str, Any]:
+        runner = self._runner(scenario_id)
+        with _Exclusive(self._lock):
+            return runner.run_case(case_id)
+
+    def reset_scenario(self, scenario_id: str) -> dict[str, Any]:
+        runner = self._runner(scenario_id)
+        with _Exclusive(self._lock):
+            return runner.reset()
+
+    def audit_view(self, scenario_id: str) -> dict[str, Any]:
+        return self._runner(scenario_id).audit_view()
+
+    def receipts_view(self, scenario_id: str) -> dict[str, Any]:
+        return self._runner(scenario_id).receipts_view()
+
+    def export_dossier(self, scenario_id: str) -> dict[str, Any]:
+        runner = self._runner(scenario_id)
+        with _Exclusive(self._lock):
+            return runner.export_dossier()
