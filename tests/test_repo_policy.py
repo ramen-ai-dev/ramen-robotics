@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
+from demos.industrial_packaging.hmi_http import HMI_DIR
+from demos.mission_and_curation.scenario import EPISODES_FILE
 
 from tests.test_demos import load
 
@@ -36,6 +39,34 @@ def _write(tmp_path: Path, name: str, content: str | bytes) -> str:
     else:
         path.write_text(content)
     return name
+
+
+def _tracked(paths: list[Path]) -> set[str]:
+    """The given paths that git tracks, relative to the repository root."""
+    names = [path.relative_to(ROOT).as_posix() for path in paths]
+    result = subprocess.run(  # noqa: S603 - fixed git arguments, repository-relative names
+        ["git", "ls-files", "-z", "--", *names],  # noqa: S607
+        cwd=ROOT,
+        capture_output=True,
+        check=True,
+    )
+    return {name for name in result.stdout.decode().split("\0") if name}
+
+
+@pytest.mark.skipif(not _git_available(), reason="needs a git checkout")
+def test_bundled_demo_assets_are_tracked_by_git() -> None:
+    """A file the code reads from the repository must be in git, or a fresh checkout lacks it.
+
+    ``*.jsonl`` and ``out/`` are git-ignored, so a bundled file that matches an ignore rule exists
+    on the author's machine and nowhere else. Local runs and CI then disagree.
+    """
+    served = sorted(HMI_DIR.iterdir())
+    assert {path.name for path in served} >= {"index.html", "hmi.css", "hmi.js"}
+    bundled = [EPISODES_FILE, SCENE, *served]
+    assert all(path.is_file() for path in bundled), [path for path in bundled if not path.is_file()]
+    expected = {path.relative_to(ROOT).as_posix() for path in bundled}
+    missing = sorted(expected - _tracked(bundled))
+    assert missing == [], f"bundled but not tracked by git (ignored or never added): {missing}"
 
 
 def test_hygiene_flags_planted_violations(tmp_path: Path) -> None:

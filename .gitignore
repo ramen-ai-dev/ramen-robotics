@@ -21,6 +21,7 @@ htmlcov/
 # Run output
 out/
 *.jsonl
+!demos/mission_and_curation/episodes.jsonl
 recordings/
 MUJOCO_LOG.TXT
 
