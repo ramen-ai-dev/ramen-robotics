@@ -4,7 +4,7 @@ import { useMemo, useRef } from "react";
 import type { Mesh } from "three";
 import type { VisualGateState } from "../../api/types";
 import type { ThemeMode } from "../../state/useSimulatorStore";
-import { BOX_TOP_Y, CONVEYOR_Z, PICK_X, PLACE_X } from "./kinematics";
+import { BOX_TOP_Y, INFEED_Z, PACK_POS, PACK_X, PACK_Z, PICK_X } from "./kinematics";
 
 interface CommandGateFlowProps {
   theme: ThemeMode;
@@ -12,10 +12,10 @@ interface CommandGateFlowProps {
 }
 
 const CONDUIT_Y = 0.06;
-const PLANNER_X = -1.7;
+const PLANNER_X = -1.65;
 const LAYER1_X = -0.82;
 const LAYER2_X = 0.0;
-const CONTROLLER_X = 0.82;
+const CONTROLLER_X = 0.78;
 const CONDUIT_Z = -1.48;
 
 export function CommandGateFlow({ theme, visualState }: CommandGateFlowProps) {
@@ -23,13 +23,14 @@ export function CommandGateFlow({ theme, visualState }: CommandGateFlowProps) {
   const tRef = useRef(0);
   const light = theme === "light";
 
+  // 90-degree lateral transfer trajectory from Pick Station (infeed) to Shipping Carton (outfeed).
   const trajectoryPoints = useMemo<[number, number, number][]>(() => {
     const pts: [number, number, number][] = [];
     for (let i = 0; i <= 28; i += 1) {
       const u = i / 28;
-      const x = PICK_X + u * (PLACE_X - PICK_X);
-      const y = BOX_TOP_Y + Math.sin(u * Math.PI) * 0.36;
-      const z = CONVEYOR_Z - Math.sin(u * Math.PI) * 0.08;
+      const x = PICK_X + u * (PACK_X - PICK_X);
+      const y = BOX_TOP_Y + u * (PACK_POS[1] - BOX_TOP_Y) + Math.sin(u * Math.PI) * 0.4;
+      const z = INFEED_Z + u * (PACK_Z - INFEED_Z);
       pts.push([x, y, z]);
     }
     return pts;
@@ -80,7 +81,7 @@ export function CommandGateFlow({ theme, visualState }: CommandGateFlowProps) {
 
   return (
     <group>
-      {/* Synchronized pick-to-place trajectory arc */}
+      {/* Lateral 90-degree pick-to-pack trajectory arc */}
       <Line
         points={trajectoryPoints}
         color={trajectoryColor}

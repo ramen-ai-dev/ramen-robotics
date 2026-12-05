@@ -4,7 +4,7 @@ import { useMemo, useRef, type MutableRefObject } from "react";
 import type { Group } from "three";
 import type { VisualGateState } from "../../api/types";
 import type { ThemeMode } from "../../state/useSimulatorStore";
-import { CONVEYOR_Z, type MotionClock } from "./kinematics";
+import { INFEED_Z, type MotionClock } from "./kinematics";
 
 interface HumanFigureProps {
   theme: ThemeMode;
@@ -20,11 +20,16 @@ function footprintRing(radius: number): [number, number, number][] {
   const pts: [number, number, number][] = [];
   for (let i = 0; i <= 32; i += 1) {
     const theta = (i / 32) * Math.PI * 2;
-    pts.push([Math.cos(theta) * radius, 0.018, Math.sin(theta) * radius]);
+    pts.push([Math.cos(theta) * radius, 0.016, Math.sin(theta) * radius]);
   }
   return pts;
 }
 
+/**
+ * Anatomically proportioned procedural industrial operator (~1.76 m tall, ~7.5 heads):
+ * steel-toe boots, work trousers, collared shirt, hi-vis reflective safety vest,
+ * articulated elbows with safety gloves holding an HMI tablet, safety glasses, and hard hat.
+ */
 export function HumanFigure({
   theme,
   origin,
@@ -35,34 +40,48 @@ export function HumanFigure({
   motionClockRef,
 }: HumanFigureProps) {
   const figureRef = useRef<Group>(null);
-  const angle = Math.PI * 0.34;
-  const clamped = Math.max(0.55, Math.min(distanceM, 2.7));
+  const angle = Math.PI * 0.44;
+  const clamped = Math.max(0.56, Math.min(distanceM, 2.35));
   const baseX = origin[0] + Math.cos(angle) * clamped;
   const baseZ = origin[2] + Math.sin(angle) * clamped;
-  const ring = useMemo(() => footprintRing(0.28), []);
+  const ring = useMemo(() => footprintRing(0.32), []);
 
   const light = theme === "light";
   const curtainWalkIn = visualState === "UNGOVERNED_REPLAY" && caseNumber === 7;
   const accent = intruded || curtainWalkIn ? "#DC2626" : light ? "#0284C7" : "#35A9DB";
 
+  // Yaw operator so their front (+Z local) faces directly toward the workcell center.
+  const nominalYaw = Math.atan2(origin[0] - baseX, origin[2] - baseZ);
+
   useFrame(() => {
     if (!figureRef.current) return;
     if (curtainWalkIn) {
-      // Case 7 ungoverned: operator steps across the muted infeed light curtain threshold.
       const step = 0.5 - Math.cos(motionClockRef.current.elapsed * 1.4) * 0.5;
-      figureRef.current.position.set(-1.14 + step * 0.16, 0, CONVEYOR_Z + 0.92 - step * 0.58);
+      const wx = -1.16 + step * 0.14;
+      const wz = INFEED_Z + 0.94 - step * 0.56;
+      figureRef.current.position.set(wx, 0, wz);
+      figureRef.current.rotation.y = Math.PI;
     } else {
       figureRef.current.position.set(baseX, 0, baseZ);
+      figureRef.current.rotation.y = nominalYaw;
     }
   });
+
+  const bootCol = "#1E293B";
+  const trouserCol = light ? "#334155" : "#283546";
+  const shirtCol = light ? "#1E293B" : "#1F2C3C";
+  const vestCol = "#EAB308";
+  const stripeCol = "#E2E8F0";
+  const skinCol = light ? "#D8B89E" : "#B89982";
+  const gloveCol = "#475569";
 
   return (
     <group>
       {!curtainWalkIn && (
         <Line
           points={[
-            [origin[0], 0.03, origin[2]],
-            [baseX, 0.03, baseZ],
+            [origin[0], 0.026, origin[2]],
+            [baseX, 0.026, baseZ],
           ]}
           color={accent}
           lineWidth={1.4}
@@ -72,24 +91,141 @@ export function HumanFigure({
         />
       )}
 
-      <group ref={figureRef} position={[baseX, 0, baseZ]}>
+      <group ref={figureRef} position={[baseX, 0, baseZ]} rotation={[0, nominalYaw, 0]}>
         <Line points={ring} color={accent} lineWidth={1.6} />
-        <mesh position={[0, 0.44, 0]} castShadow>
-          <cylinderGeometry args={[0.11, 0.135, 0.86, 16]} />
-          <meshStandardMaterial color={light ? "#334155" : "#273444"} roughness={0.62} metalness={0.18} />
+
+        {/* Planted steel-toe work boots + legs (left & right, natural grounded stance) */}
+        {[-0.1, 0.1].map((lx) => (
+          <group key={lx} position={[lx, 0, 0]}>
+            {/* Boot sole & upper */}
+            <mesh position={[0, 0.045, 0.035]} castShadow receiveShadow>
+              <boxGeometry args={[0.095, 0.09, 0.22]} />
+              <meshStandardMaterial color={bootCol} roughness={0.75} metalness={0.2} />
+            </mesh>
+            {/* Lower leg (shin) */}
+            <mesh position={[0, 0.27, -0.01]} castShadow>
+              <cylinderGeometry args={[0.054, 0.046, 0.39, 14]} />
+              <meshStandardMaterial color={trouserCol} roughness={0.78} />
+            </mesh>
+            {/* Knee articulation */}
+            <mesh position={[0, 0.47, 0.0]} castShadow>
+              <sphereGeometry args={[0.056, 12, 12]} />
+              <meshStandardMaterial color={trouserCol} roughness={0.78} />
+            </mesh>
+            {/* Upper leg (thigh) */}
+            <mesh position={[0, 0.67, 0.0]} castShadow>
+              <cylinderGeometry args={[0.072, 0.058, 0.39, 14]} />
+              <meshStandardMaterial color={trouserCol} roughness={0.78} />
+            </mesh>
+          </group>
+        ))}
+
+        {/* Pelvis & Utility Belt */}
+        <mesh position={[0, 0.89, 0]} castShadow>
+          <boxGeometry args={[0.29, 0.12, 0.17]} />
+          <meshStandardMaterial color={trouserCol} roughness={0.76} />
         </mesh>
-        <mesh position={[0, 1.12, 0]} castShadow>
-          <capsuleGeometry args={[0.15, 0.34, 8, 16]} />
-          <meshStandardMaterial color={light ? "#1E293B" : "#3A4D63"} roughness={0.55} metalness={0.22} />
+        <mesh position={[0, 0.955, 0]}>
+          <boxGeometry args={[0.3, 0.035, 0.18]} />
+          <meshStandardMaterial color={bootCol} roughness={0.6} />
         </mesh>
-        <mesh position={[0, 1.56, 0]} castShadow>
-          <sphereGeometry args={[0.115, 18, 16]} />
-          <meshStandardMaterial color={light ? "#CBD5E1" : "#8798AA"} roughness={0.44} metalness={0.18} />
+
+        {/* Tapered Torso (Collared Work Shirt + Hi-Vis Safety Vest, athletic front-back depth) */}
+        <mesh position={[0, 1.18, 0]} scale={[1.08, 1, 0.62]} castShadow>
+          <cylinderGeometry args={[0.175, 0.142, 0.44, 18]} />
+          <meshStandardMaterial color={vestCol} roughness={0.68} />
         </mesh>
-        <mesh position={[0, 1.38, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.15, 0.013, 8, 24]} />
-          <meshStandardMaterial color={accent} emissive={accent} emissiveIntensity={0.65} />
+        {/* Shoulder yoke */}
+        <mesh position={[0, 1.385, 0]} castShadow>
+          <boxGeometry args={[0.42, 0.075, 0.18]} />
+          <meshStandardMaterial color={shirtCol} roughness={0.72} />
         </mesh>
+        {/* Reflective horizontal safety stripes around hi-vis vest */}
+        {[1.06, 1.21].map((sy) => (
+          <mesh key={sy} position={[0, sy, 0]} scale={[1.08, 1, 0.63]}>
+            <cylinderGeometry args={[0.168, 0.162, 0.034, 18]} />
+            <meshStandardMaterial color={stripeCol} emissive={stripeCol} emissiveIntensity={0.22} roughness={0.3} />
+          </mesh>
+        ))}
+        {/* Vertical shoulder reflective bands */}
+        {[-0.1, 0.1].map((sx) => (
+          <mesh key={sx} position={[sx, 1.29, 0.0]}>
+            <boxGeometry args={[0.036, 0.24, 0.215]} />
+            <meshStandardMaterial color={stripeCol} emissive={stripeCol} emissiveIntensity={0.2} roughness={0.3} />
+          </mesh>
+        ))}
+
+        {/* Articulated Arms with Elbows & Gloves holding Handheld HMI Tablet */}
+        {[-1, 1].map((side) => (
+          <group key={side} position={[side * 0.225, 1.36, 0]}>
+            {/* Upper arm */}
+            <mesh position={[0, -0.14, 0.025]} rotation={[-0.22, 0, side * 0.06]} castShadow>
+              <cylinderGeometry args={[0.048, 0.042, 0.28, 12]} />
+              <meshStandardMaterial color={shirtCol} roughness={0.72} />
+            </mesh>
+            {/* Elbow joint */}
+            <mesh position={[side * -0.01, -0.27, 0.06]} castShadow>
+              <sphereGeometry args={[0.044, 10, 10]} />
+              <meshStandardMaterial color={shirtCol} roughness={0.72} />
+            </mesh>
+            {/* Forearm angled inward toward handheld tablet */}
+            <mesh
+              position={[side * -0.065, -0.28, 0.175]}
+              rotation={[1.38, 0, side * 0.32]}
+              castShadow
+            >
+              <cylinderGeometry args={[0.038, 0.034, 0.25, 12]} />
+              <meshStandardMaterial color={shirtCol} roughness={0.72} />
+            </mesh>
+            {/* Safety work glove */}
+            <mesh position={[side * -0.115, -0.295, 0.29]} castShadow>
+              <boxGeometry args={[0.055, 0.045, 0.075]} />
+              <meshStandardMaterial color={gloveCol} roughness={0.7} />
+            </mesh>
+          </group>
+        ))}
+
+        {/* Handheld Industrial HMI Tablet */}
+        <group position={[0, 1.08, 0.33]} rotation={[-0.52, 0, 0]}>
+          <mesh castShadow>
+            <boxGeometry args={[0.22, 0.15, 0.018]} />
+            <meshStandardMaterial color={bootCol} roughness={0.45} metalness={0.4} />
+          </mesh>
+          <mesh position={[0, 0, 0.01]}>
+            <planeGeometry args={[0.185, 0.115]} />
+            <meshStandardMaterial color="#0EA5E9" emissive="#0284C7" emissiveIntensity={0.45} />
+          </mesh>
+        </group>
+
+        {/* Neck, Proportioned Head, Safety Glasses & Sculpted Hard Hat */}
+        <mesh position={[0, 1.46, 0]} castShadow>
+          <cylinderGeometry args={[0.048, 0.054, 0.09, 14]} />
+          <meshStandardMaterial color={skinCol} roughness={0.62} />
+        </mesh>
+        <mesh position={[0, 1.59, 0.005]} scale={[0.88, 1.08, 0.94]} castShadow>
+          <sphereGeometry args={[0.098, 20, 18]} />
+          <meshStandardMaterial color={skinCol} roughness={0.58} />
+        </mesh>
+        {/* Wraparound safety glasses */}
+        <mesh position={[0, 1.6, 0.088]}>
+          <boxGeometry args={[0.135, 0.036, 0.032]} />
+          <meshStandardMaterial color="#0F172A" roughness={0.22} metalness={0.6} />
+        </mesh>
+        {/* Industrial Hard Hat (shell + crown ridge + front brim) */}
+        <group position={[0, 1.635, 0.004]}>
+          <mesh castShadow>
+            <sphereGeometry args={[0.112, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.56]} />
+            <meshStandardMaterial color="#F8FAFC" roughness={0.32} metalness={0.12} />
+          </mesh>
+          <mesh position={[0, 0.095, 0]} castShadow>
+            <boxGeometry args={[0.032, 0.03, 0.17]} />
+            <meshStandardMaterial color="#E2E8F0" roughness={0.35} />
+          </mesh>
+          <mesh position={[0, 0.0, 0.075]} rotation={[0.12, 0, 0]} castShadow>
+            <boxGeometry args={[0.185, 0.014, 0.11]} />
+            <meshStandardMaterial color="#F8FAFC" roughness={0.32} />
+          </mesh>
+        </group>
       </group>
     </group>
   );

@@ -9,8 +9,8 @@ interface StudioStageProps {
   resetSeq: number;
 }
 
-const DEFAULT_CAMERA: [number, number, number] = [4.35, 3.15, 4.55];
-const DEFAULT_TARGET: [number, number, number] = [0.05, 0.82, 0.15];
+const DEFAULT_CAMERA: [number, number, number] = [4.55, 3.55, 5.15];
+const DEFAULT_TARGET: [number, number, number] = [0.1, 0.82, 0.02];
 
 export function StudioStage({ theme, resetSeq }: StudioStageProps) {
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);

@@ -10,9 +10,8 @@ import {
   BOX_DEPTH,
   BOX_HEIGHT,
   BOX_WIDTH,
-  CONVEYOR_Z,
+  INFEED_Z,
   PICK_X,
-  PLACE_X,
   samplePickPlaceCycle,
   type MotionClock,
 } from "./kinematics";
@@ -26,24 +25,17 @@ interface ConveyorCellProps {
   motionClockRef: MutableRefObject<MotionClock>;
 }
 
-const SLAT_COUNT = 26;
-const BELT_LENGTH = 3.5;
-const SLAT_SPACING = BELT_LENGTH / SLAT_COUNT;
-const BELT_START_X = -1.75;
+const ROLLER_COUNT = 16;
+const BELT_START_X = -1.62;
+const BELT_END_X = -0.18;
+const BELT_LEN = BELT_END_X - BELT_START_X;
+const BELT_MID_X = (BELT_START_X + BELT_END_X) / 2;
 
-function MealBox({
-  position,
-  warm,
-  light,
-}: {
-  position: [number, number, number];
-  warm: boolean;
-  light: boolean;
-}) {
+function MealTray({ warm, light }: { warm: boolean; light: boolean }) {
   const body = warm ? "#FCA5A5" : light ? "#F8FAFC" : "#9BB0C4";
   const band = warm ? "#DC2626" : "#0E7490";
   return (
-    <group position={position}>
+    <group>
       <mesh castShadow receiveShadow>
         <boxGeometry args={[BOX_WIDTH, BOX_HEIGHT, BOX_DEPTH]} />
         <meshStandardMaterial color={body} roughness={0.42} metalness={0.18} />
@@ -64,14 +56,13 @@ export function ConveyorCell({
   visualState,
   motionClockRef,
 }: ConveyorCellProps) {
-  const slatsRef = useRef<InstancedMesh>(null);
+  const rollersRef = useRef<InstancedMesh>(null);
   const infeedLeadRef = useRef<Group>(null);
-  const infeedTrailRef = useRef<Group>(null);
-  const outfeedLeadRef = useRef<Group>(null);
-  const outfeedTrailRef = useRef<Group>(null);
+  const infeedMidRef = useRef<Group>(null);
+  const infeedBackRef = useRef<Group>(null);
   const cameraConeMatRef = useRef<MeshBasicMaterial>(null);
   const freezerGaugeRef = useRef<Mesh>(null);
-  const slatMat = useRef(new Matrix4());
+  const rollerMat = useRef(new Matrix4());
 
   const light = theme === "light";
   const ungoverned = visualState === "UNGOVERNED_REPLAY";
@@ -94,56 +85,43 @@ export function ConveyorCell({
   const egressAlert = sceneState.egress.requested || subsystemFocus === "egress";
 
   const frameCol = light ? "#475569" : "#222E3C";
-  const beltCol = light ? "#334155" : "#151C25";
-  const slatCol = light ? "#64748B" : "#2D3D4F";
+  const rollerCol = light ? "#94A3B8" : "#64748B";
   const railCol = light ? "#94A3B8" : "#6D7E91";
   const tunnelCol = light ? "#CBD5E1" : "#253140";
 
   useFrame(() => {
     const clock = motionClockRef.current;
-    // Animate visible belt slats ONLY when cell executes (RELEASED or UNGOVERNED_REPLAY).
-    if (slatsRef.current) {
-      const offset = clock.beltDistance % SLAT_SPACING;
-      for (let i = 0; i < SLAT_COUNT; i += 1) {
-        const x = BELT_START_X + i * SLAT_SPACING + offset;
-        slatMat.current.makeTranslation(x, BELT_TOP_Y - 0.004, CONVEYOR_Z);
-        slatsRef.current.setMatrixAt(i, slatMat.current);
+
+    // Spin cylindrical rollers around Z only when cell is executing.
+    if (rollersRef.current) {
+      for (let i = 0; i < ROLLER_COUNT; i += 1) {
+        const x = BELT_START_X + 0.06 + (i / (ROLLER_COUNT - 1)) * (BELT_LEN - 0.12);
+        rollerMat.current.makeRotationX(Math.PI / 2);
+        rollerMat.current.multiply(new Matrix4().makeRotationY(clock.rollerAngle));
+        rollerMat.current.setPosition(x, BELT_TOP_Y - 0.02, INFEED_Z);
+        rollersRef.current.setMatrixAt(i, rollerMat.current);
       }
-      slatsRef.current.instanceMatrix.needsUpdate = true;
+      rollersRef.current.instanceMatrix.needsUpdate = true;
     }
 
     const sample = isMoving
-      ? samplePickPlaceCycle(clock.phase, caseNumber, ungoverned)
-      : {
-          pickBoxVisible: true,
-          placedBoxVisible: true,
-          infeedShift: 0,
-          outfeedShift: 0,
-          crushAmount: 0,
-        };
+      ? samplePickPlaceCycle(clock.phase, clock.cycleCount, caseNumber, ungoverned)
+      : { pickBoxVisible: true, infeedShift: 0, crushAmount: 0 };
 
-    // Synchronized physical boxes at PICK_X and PLACE_X.
     if (infeedLeadRef.current) {
       infeedLeadRef.current.visible = sample.pickBoxVisible;
-      infeedLeadRef.current.position.set(PICK_X + sample.infeedShift, BOX_CENTER_Y, CONVEYOR_Z);
+      infeedLeadRef.current.position.set(PICK_X + sample.infeedShift, BOX_CENTER_Y, INFEED_Z);
       const c = sample.crushAmount;
       infeedLeadRef.current.scale.set(1 + c * 0.08, 1 - c * 0.48, 1 + c * 0.06);
       infeedLeadRef.current.rotation.z = c * 0.14;
     }
-    if (infeedTrailRef.current) {
-      infeedTrailRef.current.position.set(PICK_X - 0.56 + sample.infeedShift, BOX_CENTER_Y, CONVEYOR_Z);
+    if (infeedMidRef.current) {
+      infeedMidRef.current.position.set(PICK_X - 0.48 + sample.infeedShift, BOX_CENTER_Y, INFEED_Z);
     }
-    if (outfeedLeadRef.current) {
-      outfeedLeadRef.current.visible = sample.placedBoxVisible;
-      outfeedLeadRef.current.position.set(PLACE_X + sample.outfeedShift * 0.52, BOX_CENTER_Y, CONVEYOR_Z);
-    }
-    if (outfeedTrailRef.current) {
-      const outX = PLACE_X + 0.54 + sample.outfeedShift * 0.45;
-      outfeedTrailRef.current.visible = outX < 1.62;
-      outfeedTrailRef.current.position.set(outX, BOX_CENTER_Y, CONVEYOR_Z);
+    if (infeedBackRef.current) {
+      infeedBackRef.current.position.set(PICK_X - 0.96 + sample.infeedShift, BOX_CENTER_Y, INFEED_Z);
     }
 
-    // Flicker camera frustum in Case 4 ungoverned fogged-optics replay.
     if (cameraConeMatRef.current) {
       if (ungoverned && caseNumber === 4) {
         cameraConeMatRef.current.opacity = 0.14 + Math.abs(Math.sin(clock.elapsed * 16)) * 0.18;
@@ -152,104 +130,113 @@ export function ConveyorCell({
       }
     }
 
-    // Climbing thermal bar in Case 5 ungoverned freezer breach.
     if (freezerGaugeRef.current) {
-      const surge = freezerWarm ? 0.55 + Math.sin(clock.elapsed * 3.5) * 0.2 + 0.25 : 0.42;
-      freezerGaugeRef.current.scale.y = surge;
+      freezerGaugeRef.current.scale.y = freezerWarm ? 0.62 + Math.sin(clock.elapsed * 3.5) * 0.22 + 0.18 : 0.42;
     }
   });
 
   return (
     <group>
-      {/* Main conveyor bed & rails */}
-      <group position={[0, 0, CONVEYOR_Z]}>
+      {/* Linear Infeed Roller Conveyor terminating cleanly at the Pick Station end-stop */}
+      <group position={[BELT_MID_X, 0, INFEED_Z]}>
         <mesh position={[0, 0.68, 0]} castShadow receiveShadow>
-          <boxGeometry args={[BELT_LENGTH + 0.14, 0.1, 0.54]} />
+          <boxGeometry args={[BELT_LEN + 0.08, 0.09, 0.5]} />
           <meshStandardMaterial color={frameCol} roughness={0.48} metalness={0.5} />
         </mesh>
-        <mesh position={[0, 0.732, 0]} receiveShadow>
-          <boxGeometry args={[BELT_LENGTH, 0.018, 0.44]} />
-          <meshStandardMaterial color={beltCol} roughness={0.85} metalness={0.14} />
+        {[-0.24, 0.24].map((z) => (
+          <mesh key={z} position={[0, 0.76, z]} castShadow>
+            <boxGeometry args={[BELT_LEN + 0.08, 0.048, 0.024]} />
+            <meshStandardMaterial color={railCol} roughness={0.32} metalness={0.78} />
+          </mesh>
+        ))}
+        {/* Pneumatic Pick Station end-stop bumper */}
+        <mesh position={[BELT_LEN / 2 + 0.02, 0.77, 0]} castShadow>
+          <boxGeometry args={[0.04, 0.1, 0.5]} />
+          <meshStandardMaterial color="#0284C7" roughness={0.36} metalness={0.5} />
         </mesh>
-        {[-0.255, 0.255].map((z) => (
-          <mesh key={z} position={[0, 0.765, z]} castShadow>
-            <boxGeometry args={[BELT_LENGTH + 0.08, 0.048, 0.024]} />
-            <meshStandardMaterial color={railCol} roughness={0.32} metalness={0.76} />
-          </mesh>
-        ))}
-        {/* Pick & place station alignment markers on rails */}
-        {[PICK_X, PLACE_X].map((mx) => (
-          <mesh key={mx} position={[mx, 0.795, -0.255]}>
-            <boxGeometry args={[0.14, 0.012, 0.03]} />
-            <meshStandardMaterial color="#0284C7" emissive="#0284C7" emissiveIntensity={0.45} />
-          </mesh>
-        ))}
-        {[-1.52, -0.5, 0.5, 1.52].map((x) =>
-          [-0.2, 0.2].map((z) => (
-            <mesh key={`${x}-${z}`} position={[x, 0.34, z]} castShadow>
-              <boxGeometry args={[0.055, 0.68, 0.055]} />
-              <meshStandardMaterial color={frameCol} roughness={0.55} metalness={0.48} />
+        {[-0.64, 0.0, 0.64].map((lx) =>
+          [-0.19, 0.19].map((lz) => (
+            <mesh key={`${lx}-${lz}`} position={[lx, 0.34, lz]} castShadow>
+              <boxGeometry args={[0.052, 0.68, 0.052]} />
+              <meshStandardMaterial color={frameCol} roughness={0.52} metalness={0.48} />
             </mesh>
           ))
         )}
       </group>
 
-      {/* Moving conveyor slats / rollers */}
-      <instancedMesh ref={slatsRef} args={[undefined, undefined, SLAT_COUNT]} receiveShadow>
-        <boxGeometry args={[0.045, 0.012, 0.42]} />
-        <meshStandardMaterial color={slatCol} roughness={0.55} metalness={0.5} />
+      {/* Spinning cylindrical conveyor rollers */}
+      <instancedMesh ref={rollersRef} args={[undefined, undefined, ROLLER_COUNT]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.024, 0.024, 0.44, 10]} />
+        <meshStandardMaterial color={rollerCol} roughness={0.35} metalness={0.78} />
       </instancedMesh>
 
-      {/* Synchronized infeed & outfeed frozen-meal boxes */}
-      <group ref={infeedLeadRef} position={[PICK_X, BOX_CENTER_Y, CONVEYOR_Z]}>
-        <MealBox position={[0, 0, 0]} warm={freezerWarm} light={light} />
-      </group>
-      <group ref={infeedTrailRef} position={[PICK_X - 0.56, BOX_CENTER_Y, CONVEYOR_Z]}>
-        <MealBox position={[0, 0, 0]} warm={freezerWarm} light={light} />
-      </group>
-      <group ref={outfeedLeadRef} position={[PLACE_X, BOX_CENTER_Y, CONVEYOR_Z]}>
-        <MealBox position={[0, 0, 0]} warm={freezerWarm} light={light} />
-      </group>
-      <group ref={outfeedTrailRef} position={[PLACE_X + 0.54, BOX_CENTER_Y, CONVEYOR_Z]}>
-        <MealBox position={[0, 0, 0]} warm={freezerWarm} light={light} />
+      {/* Marked Pick Station optical staging guides */}
+      <group position={[PICK_X, BELT_TOP_Y + 0.05, INFEED_Z]}>
+        {[-0.255, 0.255].map((z) => (
+          <mesh key={z} position={[0, 0, z]}>
+            <boxGeometry args={[0.24, 0.016, 0.032]} />
+            <meshStandardMaterial color="#0284C7" emissive="#0284C7" emissiveIntensity={0.5} />
+          </mesh>
+        ))}
       </group>
 
-      {/* Cold-chain Freezer Tunnel on infeed side (PLC-FRZ-01) */}
-      <group position={[-1.46, 0, CONVEYOR_Z]}>
-        <mesh position={[0, 1.02, 0]} castShadow receiveShadow>
-          <boxGeometry args={[0.66, 0.56, 0.72]} />
-          <meshStandardMaterial color={tunnelCol} roughness={0.36} metalness={0.58} />
-        </mesh>
-        <mesh position={[0, 1.31, 0]}>
-          <boxGeometry args={[0.6, 0.04, 0.66]} />
-          <meshStandardMaterial color={freezerColor} emissive={freezerColor} emissiveIntensity={0.65} />
-        </mesh>
-        <mesh position={[0.335, 1.0, 0]}>
-          <planeGeometry args={[0.5, 0.34]} />
-          <meshBasicMaterial color={freezerColor} transparent opacity={freezerWarm ? 0.28 : 0.14} />
-        </mesh>
+      {/* Synchronized incoming meal trays emerging from Freezer Tunnel */}
+      <group ref={infeedLeadRef} position={[PICK_X, BOX_CENTER_Y, INFEED_Z]}>
+        <MealTray warm={freezerWarm} light={light} />
+      </group>
+      <group ref={infeedMidRef} position={[PICK_X - 0.48, BOX_CENTER_Y, INFEED_Z]}>
+        <MealTray warm={freezerWarm} light={light} />
+      </group>
+      <group ref={infeedBackRef} position={[PICK_X - 0.96, BOX_CENTER_Y, INFEED_Z]}>
+        <MealTray warm={freezerWarm} light={light} />
       </group>
 
-      {/* Overhead infeed tray camera gantry */}
-      <group position={[PICK_X, 0, CONVEYOR_Z]}>
+      {/* Cold-chain Stainless Freezer Tunnel with strip-curtain slats & top cooling manifold */}
+      <group position={[-1.66, 0, INFEED_Z]}>
+        <mesh position={[0, 1.04, 0]} castShadow receiveShadow>
+          <boxGeometry args={[0.68, 0.62, 0.74]} />
+          <meshStandardMaterial color={tunnelCol} roughness={0.34} metalness={0.62} />
+        </mesh>
+        {/* Top condenser & insulated refrigerant manifold */}
+        <mesh position={[0, 1.43, 0]} castShadow>
+          <boxGeometry args={[0.46, 0.16, 0.48]} />
+          <meshStandardMaterial color={frameCol} roughness={0.44} metalness={0.55} />
+        </mesh>
+        {[-0.12, 0.12].map((pz) => (
+          <mesh key={pz} position={[0.12, 1.54, pz]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.022, 0.022, 0.36, 12]} />
+            <meshStandardMaterial color={freezerColor} roughness={0.35} metalness={0.6} />
+          </mesh>
+        ))}
+        {/* Translucent freezer strip-curtain slats at tunnel exit */}
+        {[-0.18, -0.09, 0, 0.09, 0.18].map((sz) => (
+          <mesh key={sz} position={[0.345, 0.95, sz]}>
+            <boxGeometry args={[0.01, 0.36, 0.072]} />
+            <meshBasicMaterial color={freezerColor} transparent opacity={freezerWarm ? 0.34 : 0.22} />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Overhead Inspection Camera gantry */}
+      <group position={[-0.78, 0, INFEED_Z]}>
         <mesh position={[0, 1.16, -0.3]} castShadow>
-          <boxGeometry args={[0.055, 0.96, 0.055]} />
+          <boxGeometry args={[0.052, 0.96, 0.052]} />
           <meshStandardMaterial color={frameCol} roughness={0.48} metalness={0.55} />
         </mesh>
         <mesh position={[0, 1.62, -0.14]} castShadow>
-          <boxGeometry args={[0.055, 0.055, 0.36]} />
+          <boxGeometry args={[0.052, 0.052, 0.36]} />
           <meshStandardMaterial color={frameCol} roughness={0.48} metalness={0.55} />
         </mesh>
         <mesh position={[0, 1.56, 0]} castShadow>
           <boxGeometry args={[0.15, 0.11, 0.15]} />
-          <meshStandardMaterial color={tunnelCol} roughness={0.36} metalness={0.58} />
+          <meshStandardMaterial color={tunnelCol} roughness={0.36} metalness={0.6} />
         </mesh>
         <mesh position={[0, 1.5, 0]}>
           <cylinderGeometry args={[0.038, 0.038, 0.03, 16]} />
           <meshStandardMaterial color={cameraColor} emissive={cameraColor} emissiveIntensity={0.85} />
         </mesh>
         <mesh position={[0, 1.15, 0]}>
-          <coneGeometry args={[0.27, 0.68, 4]} />
+          <coneGeometry args={[0.25, 0.66, 4]} />
           <meshBasicMaterial
             ref={cameraConeMatRef}
             color={cameraColor}
@@ -261,15 +248,15 @@ export function ConveyorCell({
       </group>
 
       {/* High-visibility Infeed Light Curtain stanchions (LC_INFEED_A) */}
-      <group position={[-1.08, 0, CONVEYOR_Z]}>
+      <group position={[-1.16, 0, INFEED_Z]}>
         {[-0.38, 0.38].map((z) => (
           <group key={z} position={[0, 0, z]}>
             <mesh position={[0, 0.72, 0]} castShadow>
-              <boxGeometry args={[0.075, 1.44, 0.075]} />
-              <meshStandardMaterial color="#D97706" roughness={0.45} metalness={0.32} />
+              <boxGeometry args={[0.072, 1.44, 0.072]} />
+              <meshStandardMaterial color="#D97706" roughness={0.42} metalness={0.35} />
             </mesh>
             <mesh position={[0.04, 0.72, 0]}>
-              <boxGeometry args={[0.012, 1.24, 0.025]} />
+              <boxGeometry args={[0.012, 1.24, 0.024]} />
               <meshStandardMaterial
                 color={curtainExtinguished ? "#475569" : curtainColor}
                 emissive={curtainExtinguished ? "#000000" : curtainColor}
@@ -295,21 +282,21 @@ export function ConveyorCell({
       </group>
 
       {/* Cell Controller, Freezer PLC & Egress Cabinet */}
-      <group position={[1.82, 0, -0.96]}>
+      <group position={[1.95, 0, -1.2]}>
         <mesh position={[0, 0.88, 0]} castShadow receiveShadow>
-          <boxGeometry args={[0.58, 1.76, 0.46]} />
-          <meshStandardMaterial color={light ? "#CBD5E1" : "#1D2733"} roughness={0.44} metalness={0.46} />
+          <boxGeometry args={[0.56, 1.76, 0.44]} />
+          <meshStandardMaterial color={light ? "#CBD5E1" : "#1D2733"} roughness={0.42} metalness={0.48} />
         </mesh>
-        <mesh position={[0, 0.88, 0.232]}>
-          <boxGeometry args={[0.5, 1.62, 0.01]} />
+        <mesh position={[0, 0.88, 0.224]}>
+          <boxGeometry args={[0.48, 1.62, 0.01]} />
           <meshStandardMaterial color={frameCol} roughness={0.55} metalness={0.45} />
         </mesh>
-        <mesh ref={freezerGaugeRef} position={[-0.14, 1.1, 0.242]}>
-          <boxGeometry args={[0.07, 0.58, 0.015]} />
+        <mesh ref={freezerGaugeRef} position={[-0.13, 1.1, 0.234]}>
+          <boxGeometry args={[0.068, 0.56, 0.015]} />
           <meshStandardMaterial color={freezerColor} emissive={freezerColor} emissiveIntensity={0.8} />
         </mesh>
-        <mesh position={[0.12, 1.1, 0.242]}>
-          <boxGeometry args={[0.07, 0.58, 0.015]} />
+        <mesh position={[0.12, 1.1, 0.234]}>
+          <boxGeometry args={[0.068, 0.56, 0.015]} />
           <meshStandardMaterial
             color={egressAlert ? "#DC2626" : "#059669"}
             emissive={egressAlert ? "#DC2626" : "#059669"}
@@ -318,7 +305,7 @@ export function ConveyorCell({
         </mesh>
       </group>
 
-      {/* Safety laser scanner unit at pedestal base */}
+      {/* Safety laser scanner unit at robot pedestal */}
       <mesh position={[0, 0.14, 0.14]} castShadow>
         <cylinderGeometry args={[0.08, 0.09, 0.12, 18]} />
         <meshStandardMaterial color="#0284C7" roughness={0.32} metalness={0.55} />

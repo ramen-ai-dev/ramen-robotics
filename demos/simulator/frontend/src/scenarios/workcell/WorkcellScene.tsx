@@ -6,6 +6,7 @@ import { ConveyorCell } from "../../components/scene/ConveyorCell";
 import { FailureEffects } from "../../components/scene/FailureEffects";
 import { HumanFigure } from "../../components/scene/HumanFigure";
 import { ROBOT_ORIGIN, type MotionClock } from "../../components/scene/kinematics";
+import { PackOutfeedStation } from "../../components/scene/PackOutfeedStation";
 import { SafetyVolume } from "../../components/scene/SafetyVolume";
 import { StudioStage } from "../../components/scene/StudioStage";
 import type { ScenarioSceneProps } from "../types";
@@ -21,14 +22,15 @@ export function WorkcellScene({
   const intruded = state.nearest_human_m < state.collaborative_zone_m;
   const motionClockRef = useRef<MotionClock>({
     phase: 0,
-    beltDistance: 0,
+    cycleCount: 0,
+    rollerAngle: 0,
     elapsed: 0,
     running: false,
-    speedMultiplier: 1,
   });
 
   useEffect(() => {
     motionClockRef.current.phase = 0;
+    motionClockRef.current.cycleCount = 0;
     motionClockRef.current.elapsed = 0;
   }, [motionTriggerSeq, caseNumber, visualState]);
 
@@ -48,14 +50,17 @@ export function WorkcellScene({
         : isUngoverned && caseNumber === 8
           ? 0.92
           : isUngoverned
-            ? 0.34
-            : 0.24;
-    const beltRate = isUngoverned && caseNumber === 1 ? 1.45 : isUngoverned ? 0.62 : 0.42;
+            ? 0.32
+            : 0.23;
+    const rollerSpeed = isUngoverned && caseNumber === 1 ? 14.0 : isUngoverned ? 7.0 : 4.6;
 
     clock.elapsed += dt;
-    clock.phase = (clock.phase + dt * cycleRate) % 1;
-    clock.beltDistance += dt * beltRate;
-    clock.speedMultiplier = beltRate;
+    const nextPhase = clock.phase + dt * cycleRate;
+    if (nextPhase >= 1) {
+      clock.cycleCount += Math.floor(nextPhase);
+    }
+    clock.phase = nextPhase % 1;
+    clock.rollerAngle += dt * rollerSpeed;
   });
 
   return (
@@ -74,6 +79,12 @@ export function WorkcellScene({
         sceneState={state}
         caseNumber={caseNumber}
         subsystemFocus={focus}
+        visualState={visualState}
+        motionClockRef={motionClockRef}
+      />
+      <PackOutfeedStation
+        theme={theme}
+        caseNumber={caseNumber}
         visualState={visualState}
         motionClockRef={motionClockRef}
       />

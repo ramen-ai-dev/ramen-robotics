@@ -84,7 +84,7 @@ export function ArticulatedArm({
     const clock = motionClockRef.current;
     const isMoving = visualState === "RELEASED" || ungoverned;
     const sample = isMoving
-      ? samplePickPlaceCycle(clock.phase, caseNumber, ungoverned)
+      ? samplePickPlaceCycle(clock.phase, clock.cycleCount, caseNumber, ungoverned)
       : {
           tcpTarget: HOME_POS,
           gripClosed: 0,
