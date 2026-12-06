@@ -3,9 +3,9 @@ import { deriveVisualGateState, useSimulatorStore } from "../../state/useSimulat
 import { compositedStatusLabel } from "./hudHelpers";
 
 /**
- * 2D-composited WebM MediaRecorder capturing the live WebGL viewport plus a crisp
- * self-explanatory title and live WITHOUT / BLOCKED / HOLD / APPROVED status pill.
- * Downloads strictly via the browser to the local Downloads folder (outside git).
+ * 2D-composited WebM MediaRecorder capturing the live WebGL viewport plus a self-explanatory
+ * plain-English headline, evidentiary grounding badge, and live WITHOUT / BLOCKED / HOLD /
+ * RESOLVED & RELEASED status pill. Saves strictly via browser Downloads (outside git).
  */
 export function useCompositedRecorder() {
   const [recording, setRecording] = useState(false);
@@ -46,37 +46,49 @@ export function useCompositedRecorder() {
         state.evaluating,
         state.lastResult
       );
-      const pill = compositedStatusLabel(visualState, state.lastResult);
+      const pill = compositedStatusLabel(visualState, state.lastResult, state.playbackPhase);
+      const story = state.caseDetail?.story;
+      const isCuration = state.activeScenarioId === "mission_curation" && state.missionTab === "curation";
+      const badge = isCuration ? "SYNTHETIC TRAINING DATA" : (story?.badge ?? "INDUSTRY WORKFLOW");
+      const headline = isCuration
+        ? "Pre-Training Data Filter: Screening Synthetic Demos"
+        : (story?.headline ?? state.caseDetail?.title ?? state.activeCaseId);
 
       ctx.drawImage(webglCanvas, 0, 0, width, height);
 
-      // Crisp composited top banner for standalone external clip sharing.
-      const barH = Math.round(height * 0.082);
-      ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
+      // 2-line composited executive banner for standalone clip sharing with zero voiceover.
+      const barH = Math.round(height * 0.115);
+      ctx.fillStyle = "rgba(15, 23, 42, 0.90)";
       ctx.fillRect(0, 0, width, barH);
 
-      const titleFont = Math.max(15, Math.round(barH * 0.36));
-      ctx.font = `600 ${titleFont}px -apple-system, BlinkMacSystemFont, Inter, sans-serif`;
-      ctx.fillStyle = "#F8FAFC";
-      ctx.textBaseline = "middle";
-      const heading = `ramen robotics · ${scenario?.title ?? state.activeScenarioId} — ${
-        state.caseDetail?.title ?? state.activeCaseId
-      }`;
-      ctx.fillText(heading, 20, barH / 2);
-
-      // Status pill on right edge of composited bar.
-      const pillFont = Math.max(14, Math.round(barH * 0.34));
+      // Right-edge status pill.
+      const pillFont = Math.max(14, Math.round(barH * 0.25));
       ctx.font = `700 ${pillFont}px ui-monospace, SFMono-Regular, Menlo, monospace`;
       const textW = ctx.measureText(pill.label).width;
       const padX = 16;
       const pillW = textW + padX * 2;
-      const pillH = Math.round(barH * 0.62);
+      const pillH = Math.round(barH * 0.52);
       const pillX = width - pillW - 18;
       const pillY = (barH - pillH) / 2;
       ctx.fillStyle = pill.bg;
       ctx.fillRect(pillX, pillY, pillW, pillH);
       ctx.fillStyle = pill.fg;
+      ctx.textBaseline = "middle";
       ctx.fillText(pill.label, pillX + padX, barH / 2);
+
+      // Top line: plain-English headline.
+      const maxTitleW = Math.max(200, pillX - 36);
+      const titleFont = Math.max(15, Math.round(barH * 0.27));
+      ctx.font = `700 ${titleFont}px -apple-system, BlinkMacSystemFont, Inter, sans-serif`;
+      ctx.fillStyle = "#F8FAFC";
+      const heading = `ramen robotics · ${scenario?.title ?? state.activeScenarioId} — ${headline}`;
+      ctx.fillText(heading, 20, Math.round(barH * 0.34), maxTitleW);
+
+      // Second line: truthful evidentiary grounding badge.
+      const subFont = Math.max(11, Math.round(barH * 0.19));
+      ctx.font = `600 ${subFont}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      ctx.fillStyle = badge.startsWith("REAL INCIDENT") ? "#FCA5A5" : "#93C5FD";
+      ctx.fillText(badge, 20, Math.round(barH * 0.72), maxTitleW);
 
       rafRef.current = requestAnimationFrame(drawFrame);
     };

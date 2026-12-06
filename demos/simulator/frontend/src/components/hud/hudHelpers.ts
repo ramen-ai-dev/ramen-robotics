@@ -56,8 +56,16 @@ export function outcomePillClass(outcome: string | undefined, chunkAction?: stri
 
 export function compositedStatusLabel(
   visualState: VisualGateState,
-  result: CaseRunResult | null
+  result: CaseRunResult | null,
+  playbackPhase: "WITHOUT" | "WITH" | "RECOVERY" | null = null
 ): { label: string; bg: string; fg: string } {
+  if (playbackPhase === "RECOVERY" && result?.executed) {
+    return {
+      label: result.chunk_action === "pass" ? "RESOLVED · PASS" : "RESOLVED & RELEASED",
+      bg: "#059669",
+      fg: "#FFFFFF",
+    };
+  }
   if (visualState === "UNGOVERNED_REPLAY") {
     return { label: "WITHOUT ramen ai", bg: "#DC2626", fg: "#FFFFFF" };
   }

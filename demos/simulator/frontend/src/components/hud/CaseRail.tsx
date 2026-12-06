@@ -88,13 +88,27 @@ export function CaseRail() {
         )}
       </div>
 
+      {(activeScenarioId === "mission_curation" || activeScenarioId === "vla_manipulation") && (
+        <div className="rail-explainer">
+          {activeScenarioId === "mission_curation"
+            ? missionTab === "curation"
+              ? (activeScenario?.curation_explainer ??
+                "Curation (Pre-Training Data Filter): screens recorded training demos before AI training so unsafe habits are never learned.")
+              : (activeScenario?.missions_explainer ??
+                "Missions (Live Pre-Dispatch Gate): checks a route plan before the vehicle moves.")
+            : (activeScenario?.mode_explainer ??
+              "System 2 (Live Task Gate): checks high-level intent before motion starts. System 1 (On-Robot < 0.2 ms Guard): checks live motion chunks every tick offline.")}
+        </div>
+      )}
+
       {activeScenarioId === "mission_curation" && missionTab === "curation" ? (
         <div className="case-list">
-          <div className="layer-divider">Synthetic Pre-Training Episodes (6)</div>
+          <div className="layer-divider">Synthetic Training Data · 6 Demo Episodes</div>
           {curation?.episodes.map((ep) => (
-            <div key={ep.episode_id} className="case-item">
-              <span className="case-item-title" title={ep.text}>
-                <span className="case-item-num mono">{ep.episode_id}</span>
+            <div key={ep.episode_id} className="case-item ep-item">
+              <span className="ep-copy" title={ep.text}>
+                <span className="ep-plain">{ep.plain_title ?? ep.text}</span>
+                <span className="ep-sub mono">{ep.episode_id}</span>
               </span>
               {ep.verdict && (
                 <span

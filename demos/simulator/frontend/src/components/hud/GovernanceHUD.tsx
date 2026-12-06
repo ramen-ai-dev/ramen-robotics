@@ -4,7 +4,8 @@ import { CaseRail } from "./CaseRail";
 import { CustomSandboxPanel } from "./CustomSandboxPanel";
 import { OutcomeLegend } from "./OutcomeLegend";
 import { PairedControls } from "./PairedControls";
-import { outcomePillClass, pipelineStatus, ungovernedBadgeFor } from "./hudHelpers";
+import { StoryCard } from "./StoryCard";
+import { outcomePillClass, pipelineStatus } from "./hudHelpers";
 
 export function GovernanceHUD() {
   const {
@@ -21,8 +22,10 @@ export function GovernanceHUD() {
     evaluating,
     sandboxOpen,
     setSandboxOpen,
+    missionTab,
     legendOpen,
     setLegendOpen,
+    playbackPhase,
     errorMessage,
     selectScenario,
     setViewMode,
@@ -35,7 +38,6 @@ export function GovernanceHUD() {
   const pipe = pipelineStatus(visualState, lastResult);
   const sceneState = caseDetail?.scene_state;
   const recentAudit = (audit?.entries ?? []).slice(-4).reverse();
-  const ungovernedBadge = ungovernedBadgeFor(activeScenarioId, caseDetail?.number ?? 1);
   const activeEnvelope = lastResult?.envelope ?? activeScenario?.envelope ?? null;
 
   return (
@@ -121,35 +123,16 @@ export function GovernanceHUD() {
         <CaseRail />
 
         <div className="right-stack">
-          <section className="glass-panel status-banner hud-interactive" aria-live="polite">
-            <div className="status-headline">
-              <span>{caseDetail?.title ?? activeScenario?.title ?? "Governance Simulator"}</span>
-              {visualState === "UNGOVERNED_REPLAY" ? (
-                <span className="pill mono pill-red">{ungovernedBadge}</span>
-              ) : lastResult ? (
-                <span className={`pill mono ${outcomePillClass(lastResult.outcome, lastResult.chunk_action)}`}>
-                  {lastResult.chunk_action === "clamp"
-                    ? `CLAMPED · ${lastResult.compute_us?.toFixed(1) ?? 0} us`
-                    : lastResult.chunk_action
-                      ? `${lastResult.chunk_action.toUpperCase()} · ${lastResult.compute_us?.toFixed(1) ?? 0} us`
-                      : lastResult.action
-                        ? `${lastResult.action} (${lastResult.outcome})`
-                        : lastResult.outcome}
-                </span>
-              ) : (
-                <span className="pill pill-cyan">READY</span>
-              )}
-            </div>
-            <p className="status-detail">
-              {errorMessage
-                ? errorMessage
-                : visualState === "UNGOVERNED_REPLAY"
-                  ? `UNGOVERNED BASELINE — NO GATE: ${caseDetail?.risk_without_governance ?? ""}`
-                  : lastResult
-                    ? `${lastResult.reason ?? lastResult.outcome} (${lastResult.elapsed_ms} ms)`
-                    : (activeScenario?.subtitle ?? "Dispatch through real ramen robotics governance gate.")}
-            </p>
-          </section>
+          <StoryCard
+            activeScenarioId={activeScenarioId}
+            activeScenario={activeScenario}
+            caseDetail={caseDetail}
+            lastResult={lastResult}
+            visualState={visualState}
+            missionTab={missionTab}
+            playbackPhase={playbackPhase}
+            errorMessage={errorMessage}
+          />
           <OutcomeLegend />
           <CustomSandboxPanel />
         </div>

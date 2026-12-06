@@ -4,6 +4,8 @@ import { useCompositedRecorder } from "./ClipRecorder";
 
 type PendingAction = "autoplay" | "record_pair" | "record_full" | null;
 
+const VLA_CHUNK_IDS = new Set(["case-4", "case-5", "case-6", "case-7", "case-8"]);
+
 function waitMs(ms: number, signal: { cancelled: boolean }): Promise<boolean> {
   return new Promise((resolve) => {
     const step = 100;
@@ -25,9 +27,11 @@ function waitMs(ms: number, signal: { cancelled: boolean }): Promise<boolean> {
 }
 
 /**
- * Smart Paired Autoplay & Smart Paired Video Recording across all 4 scenarios:
- * plays Without ramen ai (~3.5 s) -> brief transition -> real With ramen robotics dispatch (~3.5 s).
- * In --trial mode, prompts before spending daily trial calls.
+ * 3-Beat Closed-Loop Autoplay & Smart Video Recording across all 4 scenarios:
+ * Beat 1: Without Governance (~3.5 s) -> Beat 2: With ramen robotics real gate (~3.5 s)
+ * -> optional Beat 3: Resolve & Re-Dispatch verified recovery (~3.0 s).
+ * In Scene 3, automatically re-mints the case-3 SkillEnvelope before each System 1 chunk
+ * so Cases 05–07 each demonstrate their exact specific violation rather than NO_ENVELOPE.
  */
 export function PairedControls() {
   const session = useSimulatorStore((s) => s.session);
@@ -37,15 +41,37 @@ export function PairedControls() {
 
   const [running, setRunning] = useState(false);
   const [statusLabel, setStatusLabel] = useState<string | null>(null);
+  const [includeRecovery, setIncludeRecovery] = useState(true);
   const [trialConfirm, setTrialConfirm] = useState<PendingAction>(null);
   const cancelRef = useRef<{ cancelled: boolean }>({ cancelled: false });
 
   const activeScenario = session?.scenarios.find((s) => s.scenario_id === activeScenarioId);
   const allCases = activeScenario?.cases ?? [];
 
+  const estimateLiveCalls = useCallback(
+    (targetCases: string[]) => {
+      let calls = 0;
+      for (const cid of targetCases) {
+        const item = allCases.find((c) => c.case_id === cid);
+        if (!item) continue;
+        if (activeScenarioId === "vla_manipulation" && VLA_CHUNK_IDS.has(cid)) {
+          // May auto-re-mint case-3 envelope before chunk.
+          calls += 1;
+        }
+        if (item.live) calls += 1;
+        if (includeRecovery && item.expected !== "RELEASED") {
+          calls += 1;
+        }
+      }
+      return calls;
+    },
+    [activeScenarioId, allCases, includeRecovery]
+  );
+
   const stopAll = useCallback(() => {
     cancelRef.current.cancelled = true;
     stopRecording();
+    useSimulatorStore.getState().setPlaybackPhase(null);
     setRunning(false);
     setStatusLabel(null);
     setTrialConfirm(null);
@@ -66,21 +92,53 @@ export function PairedControls() {
           const cid = caseIds[i];
           if (signal.cancelled) break;
 
-          const store = useSimulatorStore.getState();
+          // Scene 3: ensure a fresh case-3 SkillEnvelope before each System 1 chunk case
+          // so Cases 05, 06, 07 show SPEED_EXCEEDED / KEEP_OUT / FORCE_EXCEEDED, not NO_ENVELOPE.
+          const currentState = useSimulatorStore.getState();
+          if (currentState.activeScenarioId === "vla_manipulation" && VLA_CHUNK_IDS.has(cid)) {
+            const vla = currentState.session?.scenarios.find((s) => s.scenario_id === "vla_manipulation");
+            if (!vla?.envelope || vla.envelope.expired) {
+              setStatusLabel(`${i + 1}/${caseIds.length} · Refreshing 60 s Envelope`);
+              await currentState.selectCase("case-3");
+              await useSimulatorStore.getState().dispatchActiveCase();
+              if (signal.cancelled) break;
+            }
+          }
+
+          // Beat 1: Without Governance
+          useSimulatorStore.getState().setPlaybackPhase("WITHOUT");
           setStatusLabel(`${i + 1}/${caseIds.length} · Without ramen ai`);
-          await store.selectCase(cid);
+          await useSimulatorStore.getState().selectCase(cid);
           useSimulatorStore.getState().setViewMode("ungoverned");
           if (!(await waitMs(3500, signal))) break;
 
+          // Transition
           setStatusLabel(`${i + 1}/${caseIds.length} · Transition`);
           useSimulatorStore.getState().setViewMode("governed");
           if (!(await waitMs(400, signal))) break;
 
+          // Beat 2: With ramen robotics (real gate arrest or release)
+          useSimulatorStore.getState().setPlaybackPhase("WITH");
           setStatusLabel(`${i + 1}/${caseIds.length} · With ramen robotics`);
-          await useSimulatorStore.getState().dispatchActiveCase();
+          const result = await useSimulatorStore.getState().dispatchActiveCase();
           if (!(await waitMs(3500, signal))) break;
+
+          // Beat 3: Optional Resolve & Re-Dispatch on recoverable BLOCK/HOLD cases
+          const recoverable =
+            includeRecovery &&
+            result !== null &&
+            !result.executed &&
+            result.outcome !== "HOLD_UNAVAILABLE" &&
+            result.outcome !== "HOLD_TRIAL_LIMIT";
+          if (recoverable && !signal.cancelled) {
+            setStatusLabel(`${i + 1}/${caseIds.length} · Resolve & Re-Dispatch`);
+            useSimulatorStore.getState().setPlaybackPhase("RECOVERY");
+            await useSimulatorStore.getState().resolveAndRedispatch();
+            if (!(await waitMs(3000, signal))) break;
+          }
         }
       } finally {
+        useSimulatorStore.getState().setPlaybackPhase(null);
         if (withRecording) {
           stopRecording();
         }
@@ -88,12 +146,12 @@ export function PairedControls() {
         setStatusLabel(null);
       }
     },
-    [startRecording, stopRecording]
+    [includeRecovery, startRecording, stopRecording]
   );
 
   const requestAction = (kind: Exclude<PendingAction, null>) => {
     const targetCases = kind === "record_pair" ? [activeCaseId] : allCases.map((c) => c.case_id);
-    const liveCount = allCases.filter((c) => targetCases.includes(c.case_id) && c.live).length;
+    const liveCount = estimateLiveCalls(targetCases);
     if (session?.mode === "trial" && liveCount > 0 && trialConfirm !== kind) {
       setTrialConfirm(kind);
       return;
@@ -118,7 +176,8 @@ export function PairedControls() {
       {trialConfirm ? (
         <div className="paired-confirm">
           <span className="mono">
-            Uses trial quota ({trialConfirm === "record_pair" ? "≤1" : allCases.filter((c) => c.live).length} live). Proceed?
+            Uses ≤{estimateLiveCalls(trialConfirm === "record_pair" ? [activeCaseId] : allCases.map((c) => c.case_id))}{" "}
+            trial calls{includeRecovery ? " (incl. Recovery Beat)" : ""}. Proceed?
           </span>
           <button type="button" className="icon-btn pill-cyan" onClick={() => requestAction(trialConfirm)}>
             Confirm
@@ -129,11 +188,22 @@ export function PairedControls() {
         </div>
       ) : (
         <>
+          <label
+            className="recovery-toggle"
+            title="Include Beat 3 (Resolve & Re-Dispatch verified recovery) after BLOCK/HOLD cases"
+          >
+            <input
+              type="checkbox"
+              checked={includeRecovery}
+              onChange={(e) => setIncludeRecovery(e.target.checked)}
+            />
+            <span>Recovery Beat</span>
+          </label>
           <button
             type="button"
             className="icon-btn"
             onClick={() => requestAction("autoplay")}
-            title="Autoplay every sub-scenario: Without ramen ai -> With ramen robotics"
+            title="Autoplay every sub-scenario: Without ramen ai -> With ramen robotics -> Recovery"
           >
             Autoplay Scenario
           </button>
@@ -141,7 +211,7 @@ export function PairedControls() {
             type="button"
             className="icon-btn"
             onClick={() => requestAction("record_pair")}
-            title="Record ~8 s composited WebM of current case Without -> With pair"
+            title="Record composited WebM of current case (Without -> With -> optional Recovery)"
           >
             Record Pair
           </button>

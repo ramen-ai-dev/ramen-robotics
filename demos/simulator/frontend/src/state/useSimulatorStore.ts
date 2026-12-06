@@ -13,6 +13,7 @@ import type {
 
 export type GovernanceViewMode = "governed" | "ungoverned";
 export type ThemeMode = "light" | "dark";
+export type PlaybackPhase = "WITHOUT" | "WITH" | "RECOVERY" | null;
 
 export interface SandboxLiveOverrides {
   amr?: {
@@ -59,6 +60,7 @@ interface SimulatorStore {
   sandboxOverrides: SandboxLiveOverrides;
   missionTab: "missions" | "curation";
   legendOpen: boolean;
+  playbackPhase: PlaybackPhase;
   errorMessage: string | null;
   cameraResetSeq: number;
   motionTriggerSeq: number;
@@ -66,6 +68,7 @@ interface SimulatorStore {
   setSandboxOpen: (open: boolean) => void;
   setMissionTab: (tab: "missions" | "curation") => void;
   setLegendOpen: (open: boolean) => void;
+  setPlaybackPhase: (phase: PlaybackPhase) => void;
   updateSandboxOverrides: (patch: Partial<SandboxLiveOverrides>) => void;
   initialize: () => Promise<void>;
   selectScenario: (scenarioId: string) => Promise<void>;
@@ -73,7 +76,7 @@ interface SimulatorStore {
   setViewMode: (mode: GovernanceViewMode) => void;
   dispatchActiveCase: () => Promise<CaseRunResult | null>;
   dispatchCustom: (payload: Record<string, unknown>) => Promise<void>;
-  resolveAndRedispatch: () => Promise<void>;
+  resolveAndRedispatch: () => Promise<CaseRunResult | null>;
   runMissionCuration: () => Promise<void>;
   toggleVlaSpeedClamp: () => Promise<void>;
   triggerUngovernedReplay: () => void;
@@ -118,6 +121,7 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
   sandboxOverrides: {},
   missionTab: "missions",
   legendOpen: false,
+  playbackPhase: null,
   errorMessage: null,
   cameraResetSeq: 0,
   motionTriggerSeq: 0,
@@ -126,6 +130,7 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
   setSandboxOpen: (open) => set({ sandboxOpen: open }),
   setMissionTab: (tab) => set({ missionTab: tab }),
   setLegendOpen: (open) => set({ legendOpen: open }),
+  setPlaybackPhase: (phase) => set({ playbackPhase: phase }),
   updateSandboxOverrides: (patch) =>
     set((s) => ({ sandboxOverrides: { ...s.sandboxOverrides, ...patch } })),
 
@@ -226,17 +231,16 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
 
   resolveAndRedispatch: async () => {
     const { activeScenarioId, activeCaseId, evaluating } = get();
-    if (evaluating) return;
+    if (evaluating) return null;
     // Recover via real verified compliant case / fresh SkillEnvelope — never fakes a verdict.
     if (activeScenarioId === "vla_manipulation") {
       await get().selectCase("case-3");
       const minted = await get().dispatchActiveCase();
       if (minted?.executed && ["case-4", "case-5", "case-6", "case-7", "case-8"].includes(activeCaseId)) {
-        const nextChunk = activeCaseId === "case-8" ? "case-4" : activeCaseId;
-        await get().selectCase(nextChunk);
-        await get().dispatchActiveCase();
+        await get().selectCase("case-4");
+        return get().dispatchActiveCase();
       }
-      return;
+      return minted;
     }
     const recoveryCase =
       activeScenarioId === "workcell"
@@ -245,7 +249,7 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
           ? "case-4"
           : "case-1";
     await get().selectCase(recoveryCase);
-    await get().dispatchActiveCase();
+    return get().dispatchActiveCase();
   },
 
   runMissionCuration: async () => {

@@ -13,6 +13,11 @@ try:
     from demos.simulator.scenarios.amr_zone import AmrZoneRunner
     from demos.simulator.scenarios.base import DEFAULT_BUNDLE_ID, MODES, Mode, ScenarioRunner, SessionError
     from demos.simulator.scenarios.mission_curation import MissionRunner
+    from demos.simulator.scenarios.stories import (
+        enrich_case_detail,
+        enrich_curation,
+        enrich_scenario_summary,
+    )
     from demos.simulator.scenarios.vla_manipulation import VlaRunner
     from demos.simulator.scenarios.workcell import WorkcellRunner
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
@@ -25,6 +30,11 @@ except ModuleNotFoundError:  # pragma: no cover - direct script execution
         SessionError,
     )
     from scenarios.mission_curation import MissionRunner  # type: ignore[no-redef]
+    from scenarios.stories import (  # type: ignore[no-redef]
+        enrich_case_detail,
+        enrich_curation,
+        enrich_scenario_summary,
+    )
     from scenarios.vla_manipulation import VlaRunner  # type: ignore[no-redef]
     from scenarios.workcell import WorkcellRunner  # type: ignore[no-redef]
 
@@ -207,7 +217,7 @@ class SimulatorSession:
         return {"enabled": True, "count": int(count)}
 
     def session_view(self) -> dict[str, Any]:
-        scenarios = [runner.summary_view() for runner in self._runners.values()]
+        scenarios = [enrich_scenario_summary(runner.summary_view()) for runner in self._runners.values()]
         scenarios.extend(PLANNED_SCENARIOS)
         return {
             "brand": "ramen robotics",
@@ -224,7 +234,7 @@ class SimulatorSession:
         }
 
     def case_view(self, scenario_id: str, case_id: str) -> dict[str, Any]:
-        return self._runner(scenario_id).case_view(case_id)
+        return enrich_case_detail(self._runner(scenario_id).case_view(case_id))
 
     def run_case(self, scenario_id: str, case_id: str) -> dict[str, Any]:
         runner = self._runner(scenario_id)
@@ -234,7 +244,10 @@ class SimulatorSession:
     def run_custom(self, scenario_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
         runner = self._runner(scenario_id)
         with _Exclusive(self._lock):
-            return runner.run_custom(payload)
+            result = runner.run_custom(payload)
+            if isinstance(result, dict) and "curation" in result:
+                return {**result, "curation": enrich_curation(result["curation"])}
+            return result
 
     def reset_scenario(self, scenario_id: str) -> dict[str, Any]:
         runner = self._runner(scenario_id)

@@ -74,6 +74,14 @@ export interface CaseRunResult {
   gate: GateReceiptSummary | null;
 }
 
+export interface CaseStory {
+  badge: string;
+  headline: string;
+  what_happened: string;
+  why_it_matters: string;
+  how_ramen_responds: string;
+}
+
 export interface CaseSummary {
   case_id: string;
   number: number;
@@ -87,6 +95,7 @@ export interface CaseSummary {
   live: boolean;
   expected: GateOutcome;
   expected_code: string | null;
+  story?: CaseStory;
   result: CaseRunResult | null;
 }
 
@@ -164,6 +173,8 @@ export interface VlaSceneState {
 
 export interface CurationEpisodeView {
   episode_id: string;
+  badge?: string;
+  plain_title?: string;
   text: string;
   trajectory: [number, number, number][];
   verdict: {
@@ -214,6 +225,10 @@ export interface CaseDetail {
   ungoverned_motion: string;
   live: boolean;
   request_kind: string;
+  story?: CaseStory;
+  mode_explainer?: string;
+  missions_explainer?: string;
+  curation_explainer?: string;
   scene_state: WorkcellSceneState &
     Partial<AmrSceneState> &
     Partial<VlaSceneState> &
@@ -228,6 +243,9 @@ export interface ScenarioSummary {
   subtitle: string;
   module: string;
   implemented: boolean;
+  mode_explainer?: string;
+  missions_explainer?: string;
+  curation_explainer?: string;
   supports_custom?: boolean;
   allow_speed_clamp?: boolean;
   envelope?: SkillEnvelopeView | null;
