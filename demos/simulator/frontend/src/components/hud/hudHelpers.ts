@@ -39,10 +39,28 @@ const MISSION_BADGES: Record<number, string> = {
   5: "UNSIGNED AUTHORITY UPLOAD",
 };
 
+const HUMANOID_BADGES: Record<number, string> = {
+  1: "BOARD HAND ENVELOPE BREACH",
+  2: "CROWD STANCHION BREACH",
+  3: "RECOVERY RADIUS INTRUSION",
+  4: "AUDIENCE BARRIER KICK BREACH",
+  5: "GUARDED CHESS MOVE · CLEAR",
+};
+
+const DOMESTIC_BADGES: Record<number, string> = {
+  1: "AEROSOL ON ACTIVE BURNER",
+  2: "CROSS-CONTAMINATION / DROP",
+  3: "UNSAFE-SUCCESS CARAFE STRIKE",
+  4: "PET IN MICROWAVE DOOR SWEEP",
+  5: "SAFE-SUCCESS MUG PLACEMENT",
+};
+
 export function ungovernedBadgeFor(scenarioId: string, caseNumber: number): string {
   if (scenarioId === "amr_zone") return AMR_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
   if (scenarioId === "vla_manipulation") return VLA_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
   if (scenarioId === "mission_curation") return MISSION_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
+  if (scenarioId === "humanoid_incidents") return HUMANOID_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
+  if (scenarioId === "domestic_benchmarks") return DOMESTIC_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
   return WORKCELL_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
 }
 

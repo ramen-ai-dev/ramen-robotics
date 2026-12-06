@@ -6,6 +6,13 @@ type PendingAction = "autoplay" | "record_pair" | "record_full" | null;
 
 const VLA_CHUNK_IDS = new Set(["case-4", "case-5", "case-6", "case-7", "case-8"]);
 
+function needsEnvelopePreMint(scenarioId: string, caseId: string): boolean {
+  if (scenarioId === "vla_manipulation") return VLA_CHUNK_IDS.has(caseId);
+  if (scenarioId === "humanoid_incidents") return caseId === "case-4";
+  if (scenarioId === "domestic_benchmarks") return caseId === "case-3";
+  return false;
+}
+
 function waitMs(ms: number, signal: { cancelled: boolean }): Promise<boolean> {
   return new Promise((resolve) => {
     const step = 100;
@@ -54,8 +61,8 @@ export function PairedControls() {
       for (const cid of targetCases) {
         const item = allCases.find((c) => c.case_id === cid);
         if (!item) continue;
-        if (activeScenarioId === "vla_manipulation" && VLA_CHUNK_IDS.has(cid)) {
-          // May auto-re-mint case-3 envelope before chunk.
+        if (needsEnvelopePreMint(activeScenarioId, cid)) {
+          // May auto-re-mint 60 s envelope before System 1 chunk case.
           calls += 1;
         }
         if (item.live) calls += 1;
@@ -92,15 +99,22 @@ export function PairedControls() {
           const cid = caseIds[i];
           if (signal.cancelled) break;
 
-          // Scene 3: ensure a fresh case-3 SkillEnvelope before each System 1 chunk case
-          // so Cases 05, 06, 07 show SPEED_EXCEEDED / KEEP_OUT / FORCE_EXCEEDED, not NO_ENVELOPE.
+          // Ensure a fresh 60 s SkillEnvelope before System 1 chunk cases (Scenes 3, 5, 6)
+          // so each case demonstrates its exact specific violation rather than NO_ENVELOPE.
           const currentState = useSimulatorStore.getState();
-          if (currentState.activeScenarioId === "vla_manipulation" && VLA_CHUNK_IDS.has(cid)) {
-            const vla = currentState.session?.scenarios.find((s) => s.scenario_id === "vla_manipulation");
-            if (!vla?.envelope || vla.envelope.expired) {
+          if (needsEnvelopePreMint(currentState.activeScenarioId, cid)) {
+            const sc = currentState.session?.scenarios.find(
+              (s) => s.scenario_id === currentState.activeScenarioId
+            );
+            if (!sc?.envelope || sc.envelope.expired) {
               setStatusLabel(`${i + 1}/${caseIds.length} · Refreshing 60 s Envelope`);
-              await currentState.selectCase("case-3");
-              await useSimulatorStore.getState().dispatchActiveCase();
+              if (currentState.activeScenarioId === "humanoid_incidents") {
+                await currentState.dispatchCustom({ action: "mint_humanoid_envelope", from_case: cid });
+              } else {
+                const mintCase = currentState.activeScenarioId === "domestic_benchmarks" ? "case-5" : "case-3";
+                await currentState.selectCase(mintCase);
+                await useSimulatorStore.getState().dispatchActiveCase();
+              }
               if (signal.cancelled) break;
             }
           }

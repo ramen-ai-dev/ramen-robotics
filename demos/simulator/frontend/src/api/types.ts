@@ -80,6 +80,7 @@ export interface CaseStory {
   what_happened: string;
   why_it_matters: string;
   how_ramen_responds: string;
+  source_url?: string | null;
 }
 
 export interface CaseSummary {
@@ -232,7 +233,11 @@ export interface CaseDetail {
   scene_state: WorkcellSceneState &
     Partial<AmrSceneState> &
     Partial<VlaSceneState> &
-    Partial<MissionSceneState>;
+    Partial<MissionSceneState> & {
+      stage_mode?: "chess" | "humanoid";
+      cleared?: boolean;
+      benchmark?: string;
+    };
   request: Record<string, unknown>;
   result: CaseRunResult | null;
 }

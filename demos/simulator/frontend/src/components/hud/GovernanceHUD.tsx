@@ -4,6 +4,7 @@ import { CaseRail } from "./CaseRail";
 import { CustomSandboxPanel } from "./CustomSandboxPanel";
 import { OutcomeLegend } from "./OutcomeLegend";
 import { PairedControls } from "./PairedControls";
+import { ScenarioPicker } from "./ScenarioPicker";
 import { StoryCard } from "./StoryCard";
 import { outcomePillClass, pipelineStatus } from "./hudHelpers";
 
@@ -27,7 +28,6 @@ export function GovernanceHUD() {
     setLegendOpen,
     playbackPhase,
     errorMessage,
-    selectScenario,
     setViewMode,
     setDrawerOpen,
     requestCameraReset,
@@ -48,20 +48,7 @@ export function GovernanceHUD() {
             <span className="brand-dot" />
             <span>ramen robotics</span>
           </div>
-          <nav className="scenario-tabs" aria-label="Scenarios">
-            {session?.scenarios.map((scenario, idx) => (
-              <button
-                key={scenario.scenario_id}
-                type="button"
-                disabled={!scenario.implemented}
-                className={`tab-btn ${scenario.scenario_id === activeScenarioId ? "active" : ""}`}
-                onClick={() => void selectScenario(scenario.scenario_id)}
-                title={scenario.subtitle}
-              >
-                0{idx + 1} {scenario.title}
-              </button>
-            ))}
-          </nav>
+          <ScenarioPicker />
         </div>
 
         <div className="mode-toggle" role="group" aria-label="Governance comparison toggle">

@@ -39,6 +39,8 @@ const DEFAULT_CASE_BY_SCENARIO: Record<string, string> = {
   amr_zone: "case-2",
   vla_manipulation: "case-1",
   mission_curation: "case-2",
+  humanoid_incidents: "case-2",
+  domestic_benchmarks: "case-1",
 };
 
 interface SimulatorStore {
@@ -75,7 +77,7 @@ interface SimulatorStore {
   selectCase: (caseId: string) => Promise<void>;
   setViewMode: (mode: GovernanceViewMode) => void;
   dispatchActiveCase: () => Promise<CaseRunResult | null>;
-  dispatchCustom: (payload: Record<string, unknown>) => Promise<void>;
+  dispatchCustom: (payload: Record<string, unknown>) => Promise<CaseRunResult | null>;
   resolveAndRedispatch: () => Promise<CaseRunResult | null>;
   runMissionCuration: () => Promise<void>;
   toggleVlaSpeedClamp: () => Promise<void>;
@@ -242,12 +244,19 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
       }
       return minted;
     }
-    const recoveryCase =
-      activeScenarioId === "workcell"
-        ? "case-9"
-        : activeScenarioId === "amr_zone"
-          ? "case-4"
-          : "case-1";
+    if (activeScenarioId === "humanoid_incidents") {
+      // D2: Case 1 (Chess Table) recovers on Case 5; Cases 2–4 recover right on the Humanoid stage!
+      if (activeCaseId === "case-1") {
+        await get().selectCase("case-5");
+        return get().dispatchActiveCase();
+      }
+      return get().dispatchCustom({ action: "humanoid_safe_recovery", from_case: activeCaseId });
+    }
+    if (activeScenarioId === "domestic_benchmarks") {
+      await get().selectCase("case-5");
+      return get().dispatchActiveCase();
+    }
+  const recoveryCase = activeScenarioId === "workcell" ? "case-9" : activeScenarioId === "amr_zone" ? "case-4" : "case-1";
     await get().selectCase(recoveryCase);
     return get().dispatchActiveCase();
   },
@@ -259,7 +268,7 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
 
   dispatchCustom: async (payload) => {
     const { activeScenarioId, activeCaseId, evaluating } = get();
-    if (evaluating) return;
+    if (evaluating) return null;
     set({ viewMode: "governed", ungovernedPlaying: false, evaluating: true, errorMessage: null });
     try {
       const result = await simulatorApi.runCustom(activeScenarioId, payload);
@@ -278,18 +287,17 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
         evaluating: false,
         motionTriggerSeq: result.executed ? s.motionTriggerSeq + 1 : s.motionTriggerSeq,
       }));
+      return result;
     } catch (err) {
       set({ evaluating: false, errorMessage: err instanceof Error ? err.message : String(err) });
+      return null;
     }
   },
 
   toggleVlaSpeedClamp: async () => {
-    const current = get().session?.scenarios.find((s) => s.scenario_id === "vla_manipulation")?.allow_speed_clamp;
+    const cur = get().session?.scenarios.find((s) => s.scenario_id === "vla_manipulation")?.allow_speed_clamp;
     try {
-      await simulatorApi.runCustom("vla_manipulation", {
-        action: "set_clamp",
-        allow_speed_clamp: !current,
-      });
+      await simulatorApi.runCustom("vla_manipulation", { action: "set_clamp", allow_speed_clamp: !cur });
       const [session, caseDetail] = await Promise.all([
         simulatorApi.getSession(),
         simulatorApi.getCase("vla_manipulation", get().activeCaseId),

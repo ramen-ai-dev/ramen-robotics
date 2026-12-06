@@ -39,6 +39,11 @@ export function CaseRail() {
     lastResult.hold &&
     missionTab !== "curation";
 
+  const isDualSystem =
+    activeScenarioId === "vla_manipulation" ||
+    activeScenarioId === "humanoid_incidents" ||
+    activeScenarioId === "domestic_benchmarks";
+
   const groups =
     activeScenarioId === "workcell"
       ? [
@@ -47,17 +52,15 @@ export function CaseRail() {
         ]
       : [
           {
-            label:
-              activeScenarioId === "vla_manipulation"
-                ? "System 2 · Live SkillGate (Ed25519)"
-                : "Layer 2 · Live Policy Gate (Ed25519)",
+            label: isDualSystem
+              ? "System 2 · Live SkillGate (Ed25519)"
+              : "Layer 2 · Live Policy Gate (Ed25519)",
             items: layer2,
           },
           {
-            label:
-              activeScenarioId === "vla_manipulation"
-                ? "System 1 · ChunkFilter (< 0.2 ms, 0 cloud)"
-                : "Layer 1 · Local Pre-Checks (< 1 ms)",
+            label: isDualSystem
+              ? "System 1 · ChunkFilter (< 0.2 ms, 0 cloud)"
+              : "Layer 1 · Local Pre-Checks (< 1 ms)",
             items: layer1,
           },
         ];
@@ -88,7 +91,7 @@ export function CaseRail() {
         )}
       </div>
 
-      {(activeScenarioId === "mission_curation" || activeScenarioId === "vla_manipulation") && (
+      {(activeScenarioId === "mission_curation" || isDualSystem) && (
         <div className="rail-explainer">
           {activeScenarioId === "mission_curation"
             ? missionTab === "curation"

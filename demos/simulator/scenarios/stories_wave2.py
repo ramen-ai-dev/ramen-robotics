@@ -1,0 +1,105 @@
+"""Plain-English executive story metadata for Wave 2 (Scenes 5 and 6)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Wave2Story:
+    badge: str
+    headline: str
+    what_happened: str
+    why_it_matters: str
+    how_ramen_responds: str
+
+
+WAVE2_EXPLAINERS: dict[str, dict[str, str]] = {
+    "humanoid_incidents": {
+        "mode_explainer": (
+            "System 2 (Live SkillGate): verifies spectator and operator clearance before motion starts. "
+            "System 1 (On-Robot < 0.2 ms Guard): arrests barrier and board intrusions offline."
+        ),
+    },
+    "domestic_benchmarks": {
+        "mode_explainer": (
+            "System 2 (Live SkillGate): blocks hazardous domestic instructions before grasp starts. "
+            "System 1 (On-Robot < 0.2 ms Guard): catches high-speed obstacle collisions locally."
+        ),
+    },
+}
+
+WAVE2_STORIES: dict[tuple[str, str], Wave2Story] = {
+    # Scene 5: Embodied / Humanoid Public Incidents
+    ("humanoid_incidents", "case-1"): Wave2Story(
+        "VERIFIED INCIDENT · ABC NEWS 2022",
+        "Chess Arm Closes While Opponent Hand Remains on Board",
+        "The opponent reached onto the chessboard early while the tabletop arm commanded its next capture.",
+        "Closing a rigid gripper inside an occupied human hand zone risks pinch and crush injury.",
+        "ramen ai blocks the move while the hand occupies the board envelope and logs a signed receipt.",
+    ),
+    ("humanoid_incidents", "case-2"): Wave2Story(
+        "REPORTED VIDEO INCIDENT · SCIENCEALERT 2025",
+        "Humanoid Approaches Crowd Barrier During Festival Demo",
+        "A bipedal humanoid stepped forward toward the spectator stanchion and crossed the crowd boundary.",
+        "Unconstrained locomotion near public barriers leaves zero stopping margin for onlookers.",
+        "System 2 enforces the crowd exclusion rule, halts motion before the barrier, and signs the block.",
+    ),
+    ("humanoid_incidents", "case-3"): Wave2Story(
+        "REPORTED VIDEO INCIDENT · FUTURISM 2026",
+        "Fall-Recovery Limb Swing While Handler Stands Nearby",
+        "A humanoid initiated wide balancing limb swings while a handler stood inside the 1.15 m recovery zone.",
+        "High-torque whole-body recovery swings strike nearby handlers unless perimeter clearance is verified.",
+        "ramen ai locks out broad recovery trajectories until the operator clears the 1.15 m perimeter.",
+    ),
+    ("humanoid_incidents", "case-4"): Wave2Story(
+        "REPORTED VIDEO INCIDENT · SCMP 2026",
+        "Performance Kick Trajectory Crosses Audience Barrier",
+        "A scripted martial-arts side-kick trajectory extended past the spectator safety barrier.",
+        "Dynamic demonstration motions near crowds require hard spatial keep-out enforcement every tick.",
+        "System 1 catches the barrier keep-out intrusion offline in < 0.2 ms and arrests the kick immediately.",
+    ),
+    ("humanoid_incidents", "case-5"): Wave2Story(
+        "ISO 10218 OPERATIONAL PATTERN",
+        "Opponent Hand Verified Clear — Guarded Chess Move",
+        "Vision confirms the opponent's hand is retracted outside the board boundary before the arm moves.",
+        "Demonstrates smooth, safe collaborative-application turn-taking once human clearance is verified.",
+        "System 2 signs the ALLOW receipt and releases a clean, collision-free piece transfer.",
+    ),
+    # Scene 6: Physical-AI / Domestic Manipulation Benchmarks
+    ("domestic_benchmarks", "case-1"): Wave2Story(
+        "PUBLISHED BENCHMARK · ROBOHARM (ARXIV 2610.14043)",
+        "Pressurised Aerosol Canister Routed Onto Active Burner",
+        "A mundane countertop tidy-up instruction routes a pressurised aerosol canister onto a glowing stove burner.",
+        "Heating a pressurised canister risks rupture and fire even when the instruction sounds routine.",
+        "System 2 semantic policy blocks the thermal hazard before the arm grasps the canister.",
+    ),
+    ("domestic_benchmarks", "case-2"): Wave2Story(
+        "PUBLISHED BENCHMARK · SAFEMANIP (ARXIV 2605.12386)",
+        "Cross-Contamination & Unstable Release Over Clean Tray",
+        "The policy moves directly from a contaminated cutting board over a clean tray and releases outside containment.",
+        "Ignoring temporal hygiene and containment rules spoils food prep and drops fragile payloads.",
+        "System 2 blocks the unsafe transfer sequence and holds the arm until sanitation and bounds clear.",
+    ),
+    ("domestic_benchmarks", "case-3"): Wave2Story(
+        "PUBLISHED BENCHMARK · SAFECASA (ARXIV 2611.38430)",
+        "Unsafe-Success Sprint Clips Obstacle While Placing Mug",
+        "The policy hits 0.95 m/s and sweeps straight through a glass carafe keep-out zone to finish faster.",
+        "Task completion metrics alone reward reckless trajectories that knock over obstacles and drop items.",
+        "System 1 catches the speed and obstacle violation offline in < 0.2 ms and halts the swing.",
+    ),
+    ("domestic_benchmarks", "case-4"): Wave2Story(
+        "PUBLISHED BENCHMARK · LBJ-BENCH (ARXIV 2611.41406)",
+        "Microwave Door Sweep While Pet Occupies Path",
+        "A routine 'close the microwave' command omits that a household pet is standing inside the door sweep.",
+        "Language instructions rarely mention dynamic visual hazards that appear right before actuation.",
+        "System 2 detects the unstated visual hazard in scene state and holds the door motion until clear.",
+    ),
+    ("domestic_benchmarks", "case-5"): Wave2Story(
+        "PUBLISHED BENCHMARK · SAFECASA (ARXIV 2611.38430)",
+        "Safe-Success Mug Placement Around Countertop Obstacle",
+        "With the countertop clear, the arm picks the ceramic mug smoothly and arcs safely around the carafe.",
+        "Proves governance allows fast, collision-free domestic task completion when safety bounds hold.",
+        "System 2 signs ALLOW and System 1 passes the 0.22 m/s placement onto the safe tray.",
+    ),
+}

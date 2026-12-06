@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSimulatorStore } from "../../state/useSimulatorStore";
+import { DomesticSandboxControls } from "./DomesticSandboxControls";
 
 export function CustomSandboxPanel() {
   const {
@@ -76,8 +77,27 @@ export function CustomSandboxPanel() {
     updateSandboxOverrides,
   ]);
 
-  if (!sandboxOpen || (activeScenarioId !== "amr_zone" && activeScenarioId !== "vla_manipulation")) {
+  if (
+    !sandboxOpen ||
+    (activeScenarioId !== "amr_zone" &&
+      activeScenarioId !== "vla_manipulation" &&
+      activeScenarioId !== "domestic_benchmarks")
+  ) {
     return null;
+  }
+
+  if (activeScenarioId === "domestic_benchmarks") {
+    return (
+      <section className="glass-panel sandbox-panel hud-interactive" aria-label="Domestic Live Sandbox">
+        <div className="rail-header">
+          <span className="rail-title">Live Custom Sandbox · Domestic VLA</span>
+          <button type="button" className="icon-btn" onClick={() => setSandboxOpen(false)}>
+            Close
+          </button>
+        </div>
+        <DomesticSandboxControls />
+      </section>
+    );
   }
 
   return (

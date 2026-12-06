@@ -12,6 +12,8 @@ from ramen_robotics.gate import BlockStore, SqliteBlockStore, describe_mode
 try:
     from demos.simulator.scenarios.amr_zone import AmrZoneRunner
     from demos.simulator.scenarios.base import DEFAULT_BUNDLE_ID, MODES, Mode, ScenarioRunner, SessionError
+    from demos.simulator.scenarios.domestic_benchmarks import DomesticBenchmarksRunner
+    from demos.simulator.scenarios.humanoid_incidents import HumanoidIncidentsRunner
     from demos.simulator.scenarios.mission_curation import MissionRunner
     from demos.simulator.scenarios.stories import (
         enrich_case_detail,
@@ -29,6 +31,8 @@ except ModuleNotFoundError:  # pragma: no cover - direct script execution
         ScenarioRunner,
         SessionError,
     )
+    from scenarios.domestic_benchmarks import DomesticBenchmarksRunner  # type: ignore[no-redef]
+    from scenarios.humanoid_incidents import HumanoidIncidentsRunner  # type: ignore[no-redef]
     from scenarios.mission_curation import MissionRunner  # type: ignore[no-redef]
     from scenarios.stories import (  # type: ignore[no-redef]
         enrich_case_detail,
@@ -144,6 +148,17 @@ class SimulatorSession:
                 block_store=self._block_store,
             )
             runners.append(mission)
+            for cls in (HumanoidIncidentsRunner, DomesticBenchmarksRunner):
+                runners.append(
+                    cls(
+                        mode,
+                        environ=environ,
+                        run_root=run_root,
+                        client=client,
+                        gate_options=gate_options,
+                        block_store=self._block_store,
+                    )
+                )
         except BaseException:
             for item in runners:
                 item.close()
@@ -174,6 +189,18 @@ class SimulatorSession:
     def mission_curation(self) -> MissionRunner:
         runner = self._runners["mission_curation"]
         assert isinstance(runner, MissionRunner)
+        return runner
+
+    @property
+    def humanoid_incidents(self) -> HumanoidIncidentsRunner:
+        runner = self._runners["humanoid_incidents"]
+        assert isinstance(runner, HumanoidIncidentsRunner)
+        return runner
+
+    @property
+    def domestic_benchmarks(self) -> DomesticBenchmarksRunner:
+        runner = self._runners["domestic_benchmarks"]
+        assert isinstance(runner, DomesticBenchmarksRunner)
         return runner
 
     @property

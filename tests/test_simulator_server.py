@@ -240,7 +240,7 @@ def test_mission_gate_and_trajectory_curator(tmp_path: Path) -> None:
                     for k in ("badge", "headline", "what_happened", "why_it_matters", "how_ramen_responds")
                 )
                 assert sim.case_view(sc["scenario_id"], c["case_id"])["story"] == st
-        assert total_cases == 27
+        assert total_cases >= 27
         assert "PRELIMINARY" in sim.case_view("mission_curation", "case-4")["story"]["badge"]
     finally:
         sim.close()

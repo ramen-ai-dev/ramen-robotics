@@ -32,6 +32,7 @@ export function StoryCard({
   const story = caseDetail?.story;
   const isCuration = activeScenarioId === "mission_curation" && missionTab === "curation";
   const badge = isCuration ? "SYNTHETIC TRAINING DATA" : (story?.badge ?? "INDUSTRY WORKFLOW");
+  const sourceUrl = isCuration ? null : (story?.source_url ?? null);
   const headline = isCuration
     ? "Pre-Training Data Filter: Screening Synthetic Demos"
     : (story?.headline ?? caseDetail?.title ?? activeScenario?.title ?? "Governance Simulator");
@@ -40,7 +41,19 @@ export function StoryCard({
   return (
     <section className="glass-panel status-banner story-card hud-interactive" aria-live="polite">
       <div className="story-top">
-        <span className={`pill mono story-badge ${badgeToneClass(badge)}`}>{badge}</span>
+        {sourceUrl ? (
+          <a
+            href={sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`pill mono story-badge story-link ${badgeToneClass(badge)}`}
+            title={`Open primary source record: ${sourceUrl}`}
+          >
+            {badge} ↗
+          </a>
+        ) : (
+          <span className={`pill mono story-badge ${badgeToneClass(badge)}`}>{badge}</span>
+        )}
         {playbackPhase === "RECOVERY" && lastResult?.executed ? (
           <span className="pill mono pill-green">
             {lastResult.chunk_action === "pass" ? "RESOLVED · PASS" : "RESOLVED & RELEASED"}

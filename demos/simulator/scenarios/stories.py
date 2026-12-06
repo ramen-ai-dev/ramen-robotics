@@ -5,6 +5,13 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any
 
+try:
+    from demos.simulator.scenarios.source_urls import source_url_for
+    from demos.simulator.scenarios.stories_wave2 import WAVE2_EXPLAINERS, WAVE2_STORIES
+except ModuleNotFoundError:  # pragma: no cover - direct script execution
+    from scenarios.source_urls import source_url_for  # type: ignore[no-redef]
+    from scenarios.stories_wave2 import WAVE2_EXPLAINERS, WAVE2_STORIES  # type: ignore[no-redef]
+
 
 @dataclass(frozen=True)
 class CaseStory:
@@ -272,8 +279,9 @@ CASE_STORIES: dict[tuple[str, str], CaseStory] = {
 }
 
 
-def story_for_case(scenario_id: str, case_id: str) -> dict[str, str]:
-    story = CASE_STORIES.get((scenario_id, case_id))
+def story_for_case(scenario_id: str, case_id: str) -> dict[str, Any]:
+    story: Any = CASE_STORIES.get((scenario_id, case_id)) or WAVE2_STORIES.get((scenario_id, case_id))
+    url = source_url_for(scenario_id, case_id)
     if story is None:
         return {
             "badge": "INDUSTRY WORKFLOW",
@@ -281,8 +289,13 @@ def story_for_case(scenario_id: str, case_id: str) -> dict[str, str]:
             "what_happened": "Governance check evaluated against site policy.",
             "why_it_matters": "Ensures autonomous actions stay inside approved safety bounds.",
             "how_ramen_responds": "ramen robotics evaluates and logs a verifiable verdict.",
+            "source_url": url,
         }
-    return asdict(story)
+    return {**asdict(story), "source_url": url}
+
+
+def _explainers_for(scenario_id: str) -> dict[str, str]:
+    return SCENARIO_EXPLAINERS.get(scenario_id) or WAVE2_EXPLAINERS.get(scenario_id, {})
 
 
 def enrich_curation(curation: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -300,7 +313,7 @@ def enrich_curation(curation: dict[str, Any] | None) -> dict[str, Any] | None:
 
 def enrich_scenario_summary(summary: dict[str, Any]) -> dict[str, Any]:
     sid = summary["scenario_id"]
-    explainers = SCENARIO_EXPLAINERS.get(sid, {})
+    explainers = _explainers_for(sid)
     enriched_cases = [{**c, "story": story_for_case(sid, c["case_id"])} for c in summary.get("cases", ())]
     out = {**summary, **explainers, "cases": enriched_cases}
     if "curation" in out:
@@ -312,7 +325,7 @@ def enrich_case_detail(detail: dict[str, Any]) -> dict[str, Any]:
     sid = detail["scenario_id"]
     out = {
         **detail,
-        **SCENARIO_EXPLAINERS.get(sid, {}),
+        **_explainers_for(sid),
         "story": story_for_case(sid, detail["case_id"]),
     }
     scene_state = out.get("scene_state")
