@@ -84,7 +84,7 @@ export function GovernanceHUD() {
               className={`icon-btn ${sandboxOpen ? "pill-cyan" : ""}`}
               onClick={() => setSandboxOpen(!sandboxOpen)}
             >
-              Live Sandbox
+              Sandbox
             </button>
           )}
           <button
@@ -98,7 +98,7 @@ export function GovernanceHUD() {
             {theme === "light" ? "Dark" : "Light"}
           </button>
           <button type="button" className="icon-btn" onClick={requestCameraReset}>
-            Reset View
+            Reset
           </button>
           <button type="button" className="icon-btn" onClick={() => setDrawerOpen(true, "receipts")}>
             Audit ({audit?.entries.length ?? 0})

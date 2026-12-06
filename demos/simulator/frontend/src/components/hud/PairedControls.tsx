@@ -49,6 +49,7 @@ export function PairedControls() {
   const [running, setRunning] = useState(false);
   const [statusLabel, setStatusLabel] = useState<string | null>(null);
   const [includeRecovery, setIncludeRecovery] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [trialConfirm, setTrialConfirm] = useState<PendingAction>(null);
   const cancelRef = useRef<{ cancelled: boolean }>({ cancelled: false });
 
@@ -202,41 +203,61 @@ export function PairedControls() {
         </div>
       ) : (
         <>
-          <label
-            className="recovery-toggle"
-            title="Include Beat 3 (Resolve & Re-Dispatch verified recovery) after BLOCK/HOLD cases"
-          >
-            <input
-              type="checkbox"
-              checked={includeRecovery}
-              onChange={(e) => setIncludeRecovery(e.target.checked)}
-            />
-            <span>Recovery Beat</span>
-          </label>
           <button
             type="button"
             className="icon-btn"
-            onClick={() => requestAction("autoplay")}
+            onClick={() => {
+              setMenuOpen(false);
+              requestAction("autoplay");
+            }}
             title="Autoplay every sub-scenario: Without ramen ai -> With ramen robotics -> Recovery"
           >
-            Autoplay Scenario
+            Autoplay
           </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => requestAction("record_pair")}
-            title="Record composited WebM of current case (Without -> With -> optional Recovery)"
-          >
-            Record Pair
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => requestAction("record_full")}
-            title="Record composited WebM of full scenario sequence"
-          >
-            Record Full
-          </button>
+          <div className="scenario-picker">
+            <button
+              type="button"
+              className={`icon-btn ${menuOpen ? "pill-cyan" : ""}`}
+              onClick={() => setMenuOpen((v) => !v)}
+              title="Record composited WebM clip or toggle Beat 3 Recovery"
+            >
+              Record ▾
+            </button>
+            {menuOpen && (
+              <div className="glass-panel picker-menu" style={{ width: 220, right: 0, left: "auto" }}>
+                <label className="recovery-toggle">
+                  <input
+                    type="checkbox"
+                    checked={includeRecovery}
+                    onChange={(e) => setIncludeRecovery(e.target.checked)}
+                  />
+                  <span>Include Recovery Beat</span>
+                </label>
+                <button
+                  type="button"
+                  className="picker-option"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    requestAction("record_pair");
+                  }}
+                >
+                  <span className="picker-opt-title">Record Pair</span>
+                  <span className="picker-opt-sub">Current case Without → With → Recovery</span>
+                </button>
+                <button
+                  type="button"
+                  className="picker-option"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    requestAction("record_full");
+                  }}
+                >
+                  <span className="picker-opt-title">Record Full Scenario</span>
+                  <span className="picker-opt-sub">All cases in active scenario</span>
+                </button>
+              </div>
+            )}
+          </div>
         </>
       )}
     </div>
