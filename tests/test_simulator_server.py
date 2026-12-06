@@ -167,7 +167,8 @@ def test_vla_dual_system_skill_chunks_clamp_and_custom_sandbox(tmp_path: Path) -
         assert sim.run_case("vla_manipulation", "case-1")["outcome"] == "BLOCKED"
         assert sim.run_case("vla_manipulation", "case-2")["outcome"] == "BLOCKED"
         rel = sim.run_case("vla_manipulation", "case-3")
-        assert rel["outcome"] == "RELEASED" and rel["executed"] and rel["envelope"]["ttl_s"] == 60.0
+        assert rel["outcome"] == "RELEASED" and rel["executed"]
+        assert rel["envelope"]["ttl_s"] == pytest.approx(60.0)
         live_before = len(fake.requests)
         assert sim.run_case("vla_manipulation", "case-4")["chunk_action"] == "pass"
         assert sim.run_case("vla_manipulation", "case-5")["chunk_action"] == "hold"
