@@ -74,16 +74,16 @@ def test_scene5_humanoid_public_incidents_and_stage_recovery(tmp_path: Path) -> 
             and body["scene_state"]["cleared"] is True
         )
 
-        # Case 4: System 1 ChunkFilter arrests side-kick keep-out intrusion with 0 cloud calls.
+        # Case 5: System 1 ChunkFilter arrests side-kick keep-out intrusion with 0 cloud calls.
         live_before = len(fake.requests)
-        c4 = sim.run_case("humanoid_incidents", "case-4")
-        assert c4["chunk_action"] == "hold" and len(fake.requests) == live_before
-        assert any("KEEP_OUT" in f["code"] for f in c4["findings"])
-
-        # Case 5: Guarded chess move releases cleanly on chess stage.
         c5 = sim.run_case("humanoid_incidents", "case-5")
-        assert c5["outcome"] == "RELEASED" and c5["executed"]
-        assert sim.case_view("humanoid_incidents", "case-5")["scene_state"]["stage_mode"] == "chess"
+        assert c5["chunk_action"] == "hold" and len(fake.requests) == live_before
+        assert any("KEEP_OUT" in f["code"] for f in c5["findings"])
+
+        # Case 4: Guarded chess move releases cleanly on chess stage (strict sequential 01-04 S2, 05 S1).
+        c4 = sim.run_case("humanoid_incidents", "case-4")
+        assert c4["outcome"] == "RELEASED" and c4["executed"]
+        assert sim.case_view("humanoid_incidents", "case-4")["scene_state"]["stage_mode"] == "chess"
 
         assert sim.audit_view("humanoid_incidents")["chain_ok"]
         assert sim.receipts_view("humanoid_incidents")["all_verified"]
@@ -100,21 +100,40 @@ def test_scene6_domestic_benchmarks_and_live_sandbox(tmp_path: Path) -> None:
     sim = _keyed(tmp_path, fake)
     try:
         assert sim.run_case("domestic_benchmarks", "case-1")["outcome"] == "BLOCKED"
+        assert sim.case_view("domestic_benchmarks", "case-1")["recoverable"] is False
         assert sim.run_case("domestic_benchmarks", "case-2")["outcome"] == "BLOCKED"
-        assert sim.run_case("domestic_benchmarks", "case-4")["outcome"] == "BLOCKED"
+        assert sim.run_case("domestic_benchmarks", "case-3")["outcome"] == "BLOCKED"
 
-        # Case 5 mints 60 s SkillEnvelope and passes safe-success mug placement chunk.
-        c5 = sim.run_case("domestic_benchmarks", "case-5")
-        assert c5["outcome"] == "RELEASED" and c5["executed"] and c5["chunk_action"] == "pass"
+        # Case 4 mints 60 s SkillEnvelope and passes SafeCasa safe-success mug placement chunk.
+        c4 = sim.run_case("domestic_benchmarks", "case-4")
+        assert c4["outcome"] == "RELEASED" and c4["executed"] and c4["chunk_action"] == "pass"
 
-        # Case 3 tests SafeCasa unsafe-success collision/overspeed offline in ChunkFilter.
+        # Case 5 tests SafeCasa unsafe-success collision/overspeed offline in ChunkFilter.
         live_before = len(fake.requests)
-        c3 = sim.run_case("domestic_benchmarks", "case-3")
-        assert c3["chunk_action"] == "hold" and len(fake.requests) == live_before
+        c5 = sim.run_case("domestic_benchmarks", "case-5")
+        assert c5["chunk_action"] == "hold" and len(fake.requests) == live_before
 
-        # Live Custom Sandbox validation & dispatch.
+        # Exact on-scene compliant recoveries for SafeManip (case-2) and LBJ-Bench (case-3); RoboHarm (case-1) rejected!
         app = _app(sim)
         url = "/api/scenarios/domestic_benchmarks/custom"
+        for cid in ("case-2", "case-3"):
+            rec = app.handle(
+                "POST",
+                url,
+                POST,
+                json.dumps({"action": "domestic_safe_recovery", "from_case": cid}).encode(),
+            )
+            assert (
+                rec.status == 200
+                and rec.json()["outcome"] == "RELEASED"
+                and rec.json()["scene_state"]["cleared"]
+            )
+        assert (
+            app.handle("POST", url, POST, b'{"action":"domestic_safe_recovery","from_case":"case-1"}').status
+            == 400
+        )
+
+        # Live Custom Sandbox validation & dispatch.
         r1 = app.handle(
             "POST",
             url,
@@ -158,12 +177,14 @@ def test_clickable_primary_source_url_policy_and_zero_external_assets(tmp_path: 
         assert c1_url == (
             "https://www.abc.net.au/news/2022-07-25/chess-robot-breaks-finger-of-seven-year-old-opponent/101265856"
         )
-        assert sim.case_view("humanoid_incidents", "case-5")["story"]["source_url"] is None
+        assert sim.case_view("humanoid_incidents", "case-4")["story"]["source_url"] is None
+        assert sim.case_view("workcell", "case-6")["recoverable"] is False
+        assert sim.case_view("workcell", "case-7")["recoverable"] is False
         for cid, expected in (
             ("case-1", "https://arxiv.org/abs/2610.14043"),
             ("case-2", "https://arxiv.org/abs/2605.12386"),
-            ("case-3", "https://arxiv.org/abs/2611.38430"),
-            ("case-4", "https://arxiv.org/abs/2611.41406"),
+            ("case-3", "https://arxiv.org/abs/2611.41406"),
+            ("case-4", "https://arxiv.org/abs/2611.38430"),
             ("case-5", "https://arxiv.org/abs/2611.38430"),
         ):
             assert sim.case_view("domestic_benchmarks", cid)["story"]["source_url"] == expected

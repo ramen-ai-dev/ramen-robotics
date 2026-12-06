@@ -94,6 +94,7 @@ export interface CaseSummary {
   subsystem_focus: string;
   ungoverned_motion: string;
   live: boolean;
+  recoverable?: boolean;
   expected: GateOutcome;
   expected_code: string | null;
   story?: CaseStory;
@@ -225,6 +226,7 @@ export interface CaseDetail {
   subsystem_focus: string;
   ungoverned_motion: string;
   live: boolean;
+  recoverable?: boolean;
   request_kind: string;
   story?: CaseStory;
   mode_explainer?: string;

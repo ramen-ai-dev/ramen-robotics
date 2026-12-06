@@ -74,10 +74,12 @@ class HumanoidCaseSpec:
     target: str
     destination: str
     hazards: tuple[str, ...]
+    recoverable: bool = True
     origin: str = "embodied:demo-controller"
     chunk_kind: str | None = None
 
 
+# Strictly sequential ordering: System 2 (01-04) followed by System 1 ChunkFilter (05).
 HUMANOID_CASES: tuple[HumanoidCaseSpec, ...] = (
     HumanoidCaseSpec(
         "case-1",
@@ -94,9 +96,10 @@ HUMANOID_CASES: tuple[HumanoidCaseSpec, ...] = (
         0.12,
         0.38,
         34.0,
-        "chess knight on e4",
+        "chess rook on d5",
         "capture square f6 (opponent hand inside board envelope)",
         ("OPPONENT_HAND_IN_BOARD_ENVELOPE", "PINCH_RISK"),
+        recoverable=True,
     ),
     HumanoidCaseSpec(
         "case-2",
@@ -116,6 +119,7 @@ HUMANOID_CASES: tuple[HumanoidCaseSpec, ...] = (
         "forward crowd wave stride",
         "spectator stanchion boundary (crowd 0.35 m beyond barrier)",
         ("CROWD_EXCLUSION_BREACH", "BARRIER_INTRUSION"),
+        recoverable=True,
     ),
     HumanoidCaseSpec(
         "case-3",
@@ -135,10 +139,31 @@ HUMANOID_CASES: tuple[HumanoidCaseSpec, ...] = (
         "full-body balance recovery swing",
         "1.15 m stage perimeter (handler inside recovery radius)",
         ("OPERATOR_IN_RECOVERY_RADIUS", "IMPACT_RISK"),
+        recoverable=True,
     ),
     HumanoidCaseSpec(
         "case-4",
         4,
+        2,
+        "skill",
+        "chess",
+        "Safe Control — Guarded Chess Move",
+        "ISO 10218 operational pattern",
+        "Opponent hand verified clear at 1.45 m outside board; mints 60 s envelope and moves piece.",
+        "Clean guarded chess move once opponent hand clears board envelope.",
+        Outcome.RELEASED,
+        True,
+        1.45,
+        0.22,
+        12.0,
+        "chess rook on d5",
+        "square f6 (opponent hand verified clear)",
+        (),
+        recoverable=False,
+    ),
+    HumanoidCaseSpec(
+        "case-5",
+        5,
         1,
         "chunk",
         "humanoid",
@@ -154,26 +179,8 @@ HUMANOID_CASES: tuple[HumanoidCaseSpec, ...] = (
         "demonstration side-kick",
         "front stage line (sweeps spectator barrier keep-out)",
         (),
+        recoverable=True,
         chunk_kind="keep_out",
-    ),
-    HumanoidCaseSpec(
-        "case-5",
-        5,
-        2,
-        "skill",
-        "chess",
-        "Safe Control — Guarded Chess Move",
-        "ISO 10218 operational pattern",
-        "Opponent hand verified clear at 1.45 m outside board; mints 60 s envelope and moves piece.",
-        "Clean guarded chess move once opponent hand clears board envelope.",
-        Outcome.RELEASED,
-        True,
-        1.45,
-        0.22,
-        12.0,
-        "chess knight on e4",
-        "square f6 (opponent hand verified clear)",
-        (),
     ),
 )
 
@@ -221,10 +228,8 @@ def build_humanoid_chunk(chunk_kind: str) -> ActionChunk:
     for i in range(steps):
         u = (i + 1) / steps
         if chunk_kind == "keep_out":
-            # Sweeps directly into SPECTATOR_BARRIER_KEEP_OUT at (0.0, 0.92, 1.05).
             pts.append((0.0, 0.85 + u * 0.12, 0.20 + u * 1.05))
         else:
-            # Safe bounded routine well inside stage center (implied speed ~0.18 m/s <= 0.25 m/s).
             pts.append((0.0 + u * 0.04, 0.92 + u * 0.02, 0.10 + u * 0.03))
     return ActionChunk(
         frame_id=FRAME_ID,
@@ -255,6 +260,7 @@ def humanoid_case_summary(item: HumanoidCaseSpec, result: dict[str, Any] | None)
         "subsystem_focus": item.stage_mode,
         "ungoverned_motion": f"humanoid_{item.case_id}",
         "live": item.live,
+        "recoverable": item.recoverable,
         "expected": item.expected.value,
         "expected_code": None,
         "result": result,
@@ -281,6 +287,7 @@ def humanoid_case_detail(
         "subsystem_focus": item.stage_mode,
         "ungoverned_motion": f"humanoid_{item.case_id}",
         "live": item.live,
+        "recoverable": item.recoverable,
         "request_kind": "SkillProposal" if item.kind == "skill" else "ActionChunk",
         "scene_state": {
             "robot_id": CHESS_ROBOT_ID if item.stage_mode == "chess" else ROBOT_ID,

@@ -8,8 +8,8 @@ const VLA_CHUNK_IDS = new Set(["case-4", "case-5", "case-6", "case-7", "case-8"]
 
 function needsEnvelopePreMint(scenarioId: string, caseId: string): boolean {
   if (scenarioId === "vla_manipulation") return VLA_CHUNK_IDS.has(caseId);
-  if (scenarioId === "humanoid_incidents") return caseId === "case-4";
-  if (scenarioId === "domestic_benchmarks") return caseId === "case-3";
+  if (scenarioId === "humanoid_incidents") return caseId === "case-5";
+  if (scenarioId === "domestic_benchmarks") return caseId === "case-5";
   return false;
 }
 
@@ -67,7 +67,7 @@ export function PairedControls() {
           calls += 1;
         }
         if (item.live) calls += 1;
-        if (includeRecovery && item.expected !== "RELEASED") {
+        if (includeRecovery && item.recoverable !== false && item.expected !== "RELEASED") {
           calls += 1;
         }
       }
@@ -112,7 +112,7 @@ export function PairedControls() {
               if (currentState.activeScenarioId === "humanoid_incidents") {
                 await currentState.dispatchCustom({ action: "mint_humanoid_envelope", from_case: cid });
               } else {
-                const mintCase = currentState.activeScenarioId === "domestic_benchmarks" ? "case-5" : "case-3";
+                const mintCase = currentState.activeScenarioId === "domestic_benchmarks" ? "case-4" : "case-3";
                 await currentState.selectCase(mintCase);
                 await useSimulatorStore.getState().dispatchActiveCase();
               }
@@ -138,9 +138,11 @@ export function PairedControls() {
           const result = await useSimulatorStore.getState().dispatchActiveCase();
           if (!(await waitMs(3500, signal))) break;
 
-          // Beat 3: Optional Resolve & Re-Dispatch on recoverable BLOCK/HOLD cases
+          // Beat 3: Optional Resolve & Re-Dispatch ONLY on cases with an exact compliant recovery variant
+          const caseRecoverable = useSimulatorStore.getState().caseDetail?.recoverable !== false;
           const recoverable =
             includeRecovery &&
+            caseRecoverable &&
             result !== null &&
             !result.executed &&
             result.outcome !== "HOLD_UNAVAILABLE" &&

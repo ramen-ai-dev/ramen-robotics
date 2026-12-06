@@ -33,8 +33,8 @@ try:
         build_domestic_state,
         domestic_case_detail,
         domestic_case_summary,
-        parse_domestic_custom,
     )
+    from demos.simulator.scenarios.domestic_custom import parse_domestic_custom
     from demos.simulator.scenarios.vla_custom import format_chunk_result, format_skill_result
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
     from scenarios.base import (  # type: ignore[no-redef]
@@ -57,8 +57,8 @@ except ModuleNotFoundError:  # pragma: no cover - direct script execution
         build_domestic_state,
         domestic_case_detail,
         domestic_case_summary,
-        parse_domestic_custom,
     )
+    from scenarios.domestic_custom import parse_domestic_custom  # type: ignore[no-redef]
     from scenarios.vla_custom import format_chunk_result, format_skill_result  # type: ignore[no-redef]
 
 DOMESTIC_JOURNAL_SCHEMA = "ramen_domestic_simulator_v1"
@@ -119,6 +119,7 @@ class DomesticBenchmarksRunner:
             report_holds=self._block_store is not None,
         )
         self.results: dict[str, dict[str, Any]] = {}
+        self.cleared_cases: set[str] = set()
         self._seq = 0
         self.released_count = 0
         self.limit_reached = False
@@ -212,6 +213,7 @@ class DomesticBenchmarksRunner:
             item,
             envelope=self._envelope_dict(),
             result=self.results.get(item.case_id),
+            cleared=case_id in self.cleared_cases,
         )
 
     def _run_skill(self, case_id: str, number: int, proposal: Any) -> dict[str, Any]:
@@ -239,11 +241,12 @@ class DomesticBenchmarksRunner:
 
     def run_case(self, case_id: str) -> dict[str, Any]:
         spec = self._spec(case_id)
+        self.cleared_cases.discard(case_id)
         if spec.kind == "skill":
             self._seq += 1
             proposal = build_domestic_proposal(spec, skill_id=f"dom-{spec.number}-{self._seq}")
             result = self._run_skill(spec.case_id, spec.number, proposal)
-            if spec.number == 5 and result["executed"]:
+            if spec.number == 4 and result["executed"]:
                 chunk_res = self._run_chunk(
                     spec.case_id, spec.number, "pass", speed_mps=spec.commanded_velocity_mps
                 )
@@ -264,6 +267,22 @@ class DomesticBenchmarksRunner:
 
     def run_custom(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         parsed = parse_domestic_custom(payload)
+        if parsed["action"] == "domestic_safe_recovery":
+            spec = self._spec(parsed["from_case"])
+            self._seq += 1
+            proposal = build_domestic_proposal(spec, skill_id=f"dom-rec-{self._seq}", cleared_recovery=True)
+            result = self._run_skill(spec.case_id, spec.number, proposal)
+            if result["executed"]:
+                chunk_res = self._run_chunk(spec.case_id, spec.number, "pass", speed_mps=0.22)
+                result = {
+                    **result,
+                    "chunk_action": chunk_res.get("chunk_action"),
+                    "compute_us": chunk_res.get("compute_us"),
+                    "scene_state": {"cleared": True, "benchmark": spec.benchmark},
+                }
+                self.cleared_cases.add(spec.case_id)
+                self.results[spec.case_id] = result
+            return result
         if parsed["action"] == "chunk":
             return self._run_chunk("custom", 0, parsed["chunk_kind"], speed_mps=parsed["speed"])
         return self._run_skill("custom", 0, parsed["proposal"])

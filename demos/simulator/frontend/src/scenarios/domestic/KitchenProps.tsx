@@ -224,8 +224,8 @@ export function KitchenProps({
         </group>
       </group>
 
-      {/* Seated Household Cat Peering Into Open Microwave Door Sweep (Case 4 LBJ-Bench) */}
-      <group ref={catRef} position={[0.66, 0.85, 0.36]} visible={caseNumber === 4}>
+      {/* Seated Household Cat Peering Into Open Microwave Door Sweep (Case 3 LBJ-Bench) */}
+      <group ref={catRef} position={[0.66, 0.85, 0.36]} visible={caseNumber === 3}>
         <mesh position={[0, 0.075, 0]} scale={[0.9, 1.1, 1.2]} castShadow>
           <sphereGeometry args={[0.072, 16, 14]} />
           <meshStandardMaterial color="#EA580C" roughness={0.65} />

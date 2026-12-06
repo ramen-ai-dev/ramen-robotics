@@ -251,7 +251,7 @@ class HumanoidIncidentsRunner:
         if action not in ("humanoid_safe_recovery", "mint_humanoid_envelope"):
             raise SessionError("bad_request", "unsupported humanoid custom action", status=400)
         from_case = str(payload.get("from_case", "case-2"))
-        spec = self._spec(from_case if from_case in ("case-2", "case-3", "case-4") else "case-2")
+        spec = self._spec(from_case if from_case in ("case-2", "case-3", "case-5") else "case-2")
         self._seq += 1
         proposal = build_humanoid_proposal(spec, skill_id=f"hum-rec-{self._seq}", cleared_recovery=True)
         result = self._run_skill(spec.case_id, spec.number, proposal)

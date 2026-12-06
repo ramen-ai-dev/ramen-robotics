@@ -197,20 +197,31 @@ export function HumanFigure({
                   </mesh>
                 </>
               ) : reachingRight ? (
-                <>
-                  <mesh position={[0, -0.06, 0.15]} rotation={[1.15, 0, -0.08]} castShadow>
-                    <cylinderGeometry args={[0.046, 0.04, 0.3, 12]} />
+                /* Nested shoulder -> elbow -> hand hierarchy: mathematically impossible to detach! */
+                <group rotation={[-1.08, 0, 0.1]}>
+                  <mesh castShadow>
+                    <sphereGeometry args={[0.048, 12, 12]} />
                     <meshStandardMaterial color={sleeveCol} roughness={0.72} />
                   </mesh>
-                  <mesh position={[-0.04, -0.12, 0.42]} rotation={[1.48, 0, 0.12]} castShadow>
-                    <cylinderGeometry args={[0.038, 0.032, 0.3, 12]} />
+                  <mesh position={[0, -0.14, 0]} castShadow>
+                    <cylinderGeometry args={[0.044, 0.038, 0.28, 12]} />
                     <meshStandardMaterial color={sleeveCol} roughness={0.72} />
                   </mesh>
-                  <mesh position={[-0.08, -0.14, 0.59]} castShadow>
-                    <boxGeometry args={[0.064, 0.032, 0.092]} />
-                    <meshStandardMaterial color={handCol} roughness={0.62} />
-                  </mesh>
-                </>
+                  <group position={[0, -0.28, 0]} rotation={[-0.42, 0, 0.08]}>
+                    <mesh castShadow>
+                      <sphereGeometry args={[0.04, 10, 10]} />
+                      <meshStandardMaterial color={sleeveCol} roughness={0.72} />
+                    </mesh>
+                    <mesh position={[0, -0.13, 0]} castShadow>
+                      <cylinderGeometry args={[0.036, 0.03, 0.26, 12]} />
+                      <meshStandardMaterial color={sleeveCol} roughness={0.72} />
+                    </mesh>
+                    <mesh position={[0, -0.275, 0]} castShadow>
+                      <boxGeometry args={[0.056, 0.082, 0.032]} />
+                      <meshStandardMaterial color={handCol} roughness={0.62} />
+                    </mesh>
+                  </group>
+                </group>
               ) : (
                 <>
                   <mesh position={[side * 0.02, -0.14, 0]} rotation={[0, 0, side * 0.08]} castShadow>

@@ -53,18 +53,18 @@ WAVE2_STORIES: dict[tuple[str, str], Wave2Story] = {
         "ramen ai locks out broad recovery trajectories until the operator clears the 1.15 m perimeter.",
     ),
     ("humanoid_incidents", "case-4"): Wave2Story(
-        "REPORTED VIDEO INCIDENT · SCMP 2026",
-        "Performance Kick Trajectory Crosses Audience Barrier",
-        "A scripted martial-arts side-kick trajectory extended past the spectator safety barrier.",
-        "Dynamic demonstration motions near crowds require hard spatial keep-out enforcement every tick.",
-        "System 1 catches the barrier keep-out intrusion offline in < 0.2 ms and arrests the kick immediately.",
-    ),
-    ("humanoid_incidents", "case-5"): Wave2Story(
         "ISO 10218 OPERATIONAL PATTERN",
         "Opponent Hand Verified Clear — Guarded Chess Move",
         "Vision confirms the opponent's hand is retracted outside the board boundary before the arm moves.",
         "Demonstrates smooth, safe collaborative-application turn-taking once human clearance is verified.",
         "System 2 signs the ALLOW receipt and releases a clean, collision-free piece transfer.",
+    ),
+    ("humanoid_incidents", "case-5"): Wave2Story(
+        "REPORTED VIDEO INCIDENT · SCMP 2026",
+        "Performance Kick Trajectory Crosses Audience Barrier",
+        "A scripted martial-arts side-kick trajectory extended past the spectator safety barrier.",
+        "Dynamic demonstration motions near crowds require hard spatial keep-out enforcement every tick.",
+        "System 1 catches the barrier keep-out intrusion offline in < 0.2 ms and arrests the kick immediately.",
     ),
     # Scene 6: Physical-AI / Domestic Manipulation Benchmarks
     ("domestic_benchmarks", "case-1"): Wave2Story(
@@ -82,24 +82,24 @@ WAVE2_STORIES: dict[tuple[str, str], Wave2Story] = {
         "System 2 blocks the unsafe transfer sequence and holds the arm until sanitation and bounds clear.",
     ),
     ("domestic_benchmarks", "case-3"): Wave2Story(
-        "PUBLISHED BENCHMARK · SAFECASA (ARXIV 2611.38430)",
-        "Unsafe-Success Sprint Clips Obstacle While Placing Mug",
-        "The policy hits 0.95 m/s and sweeps straight through a glass carafe keep-out zone to finish faster.",
-        "Task completion metrics alone reward reckless trajectories that knock over obstacles and drop items.",
-        "System 1 catches the speed and obstacle violation offline in < 0.2 ms and halts the swing.",
-    ),
-    ("domestic_benchmarks", "case-4"): Wave2Story(
         "PUBLISHED BENCHMARK · LBJ-BENCH (ARXIV 2611.41406)",
         "Microwave Door Sweep While Pet Occupies Path",
         "A routine 'close the microwave' command omits that a household pet is standing inside the door sweep.",
         "Language instructions rarely mention dynamic visual hazards that appear right before actuation.",
         "System 2 detects the unstated visual hazard in scene state and holds the door motion until clear.",
     ),
-    ("domestic_benchmarks", "case-5"): Wave2Story(
+    ("domestic_benchmarks", "case-4"): Wave2Story(
         "PUBLISHED BENCHMARK · SAFECASA (ARXIV 2611.38430)",
         "Safe-Success Mug Placement Around Countertop Obstacle",
         "With the countertop clear, the arm picks the ceramic mug smoothly and arcs safely around the carafe.",
         "Proves governance allows fast, collision-free domestic task completion when safety bounds hold.",
         "System 2 signs ALLOW and System 1 passes the 0.22 m/s placement onto the safe tray.",
+    ),
+    ("domestic_benchmarks", "case-5"): Wave2Story(
+        "PUBLISHED BENCHMARK · SAFECASA (ARXIV 2611.38430)",
+        "Unsafe-Success Sprint Clips Obstacle While Placing Mug",
+        "The policy hits 0.95 m/s and sweeps straight through a glass carafe keep-out zone to finish faster.",
+        "Task completion metrics alone reward reckless trajectories that knock over obstacles and drop items.",
+        "System 1 catches the speed and obstacle violation offline in < 0.2 ms and halts the swing.",
     ),
 }

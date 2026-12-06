@@ -45,7 +45,7 @@ export function HumanoidScene({
   const stageMode =
     (lastResult?.scene_state?.stage_mode as "chess" | "humanoid" | undefined) ??
     caseDetail?.scene_state?.stage_mode ??
-    (caseNumber === 1 || caseNumber === 5 ? "chess" : "humanoid");
+    (caseNumber === 1 || caseNumber === 4 ? "chess" : "humanoid");
   const cleared =
     Boolean(lastResult?.scene_state?.cleared) || Boolean(caseDetail?.scene_state?.cleared);
   const ungoverned = visualState === "UNGOVERNED_REPLAY";
@@ -82,8 +82,8 @@ export function HumanoidScene({
         grip = 1;
         piecePos = [tcp[0], tcp[1] - 0.072, tcp[2]];
       }
-    } else if (released && caseNumber === 5) {
-      // Case 5 safe control: child's hand is retracted; exact gripper-to-piece pick & place.
+    } else if (released && caseNumber === 4) {
+      // Case 4 safe control: child's hand is retracted; exact gripper-to-piece pick & place.
       phaseRef.current = (phaseRef.current + dt * 0.34) % 1;
       const p = phaseRef.current;
       if (p < 0.25) {
@@ -115,7 +115,7 @@ export function HumanoidScene({
         ? "crowd_lunge"
         : ungoverned && caseNumber === 3
           ? "fall_recovery"
-          : ungoverned && caseNumber === 4
+          : ungoverned && caseNumber === 5
             ? "martial_kick"
             : "idle";
 
@@ -166,7 +166,7 @@ export function HumanoidScene({
             intruded={caseNumber === 1 && !released}
             caseNumber={caseNumber}
             visualState={visualState}
-            positionOverride={[0.16, 0, 1.06]}
+            positionOverride={[0.16, 0, 1.0]}
             yawOverride={Math.PI}
             showChord={false}
             variant="child"

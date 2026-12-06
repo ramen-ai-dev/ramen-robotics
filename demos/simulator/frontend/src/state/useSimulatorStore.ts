@@ -232,9 +232,9 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
   },
 
   resolveAndRedispatch: async () => {
-    const { activeScenarioId, activeCaseId, evaluating } = get();
-    if (evaluating) return null;
-    // Recover via real verified compliant case / fresh SkillEnvelope — never fakes a verdict.
+    const { activeScenarioId, activeCaseId, caseDetail, evaluating } = get();
+    if (evaluating || caseDetail?.recoverable === false) return null;
+    // Recover via exact compliant variant of the active scenario — never fakes a verdict.
     if (activeScenarioId === "vla_manipulation") {
       await get().selectCase("case-3");
       const minted = await get().dispatchActiveCase();
@@ -245,18 +245,23 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
       return minted;
     }
     if (activeScenarioId === "humanoid_incidents") {
-      // D2: Case 1 (Chess Table) recovers on Case 5; Cases 2–4 recover right on the Humanoid stage!
       if (activeCaseId === "case-1") {
-        await get().selectCase("case-5");
+        await get().selectCase("case-4");
         return get().dispatchActiveCase();
       }
       return get().dispatchCustom({ action: "humanoid_safe_recovery", from_case: activeCaseId });
     }
     if (activeScenarioId === "domestic_benchmarks") {
-      await get().selectCase("case-5");
-      return get().dispatchActiveCase();
+      if (activeCaseId === "case-2" || activeCaseId === "case-3") {
+        return get().dispatchCustom({ action: "domestic_safe_recovery", from_case: activeCaseId });
+      }
+      if (activeCaseId === "case-5") {
+        await get().selectCase("case-4");
+        return get().dispatchActiveCase();
+      }
+      return null;
     }
-  const recoveryCase = activeScenarioId === "workcell" ? "case-9" : activeScenarioId === "amr_zone" ? "case-4" : "case-1";
+    const recoveryCase = activeScenarioId === "workcell" ? "case-9" : activeScenarioId === "amr_zone" ? "case-4" : "case-1";
     await get().selectCase(recoveryCase);
     return get().dispatchActiveCase();
   },

@@ -6,10 +6,10 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 try:
-    from demos.simulator.scenarios.source_urls import source_url_for
+    from demos.simulator.scenarios.source_urls import NON_RECOVERABLE_CASES, source_url_for
     from demos.simulator.scenarios.stories_wave2 import WAVE2_EXPLAINERS, WAVE2_STORIES
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
-    from scenarios.source_urls import source_url_for  # type: ignore[no-redef]
+    from scenarios.source_urls import NON_RECOVERABLE_CASES, source_url_for  # type: ignore[no-redef]
     from scenarios.stories_wave2 import WAVE2_EXPLAINERS, WAVE2_STORIES  # type: ignore[no-redef]
 
 
@@ -311,10 +311,23 @@ def enrich_curation(curation: dict[str, Any] | None) -> dict[str, Any] | None:
     return {**curation, "episodes": episodes}
 
 
+def _is_recoverable(scenario_id: str, case_dict: dict[str, Any]) -> bool:
+    if (scenario_id, case_dict["case_id"]) in NON_RECOVERABLE_CASES:
+        return False
+    return (
+        bool(case_dict["recoverable"])
+        if "recoverable" in case_dict
+        else case_dict.get("expected") != "RELEASED"
+    )
+
+
 def enrich_scenario_summary(summary: dict[str, Any]) -> dict[str, Any]:
     sid = summary["scenario_id"]
     explainers = _explainers_for(sid)
-    enriched_cases = [{**c, "story": story_for_case(sid, c["case_id"])} for c in summary.get("cases", ())]
+    enriched_cases = [
+        {**c, "recoverable": _is_recoverable(sid, c), "story": story_for_case(sid, c["case_id"])}
+        for c in summary.get("cases", ())
+    ]
     out = {**summary, **explainers, "cases": enriched_cases}
     if "curation" in out:
         out["curation"] = enrich_curation(out["curation"])
@@ -326,6 +339,7 @@ def enrich_case_detail(detail: dict[str, Any]) -> dict[str, Any]:
     out = {
         **detail,
         **_explainers_for(sid),
+        "recoverable": _is_recoverable(sid, detail),
         "story": story_for_case(sid, detail["case_id"]),
     }
     scene_state = out.get("scene_state")

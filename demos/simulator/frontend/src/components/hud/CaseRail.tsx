@@ -37,6 +37,7 @@ export function CaseRail() {
     visualState !== "UNGOVERNED_REPLAY" &&
     lastResult !== null &&
     lastResult.hold &&
+    caseDetail?.recoverable !== false &&
     missionTab !== "curation";
 
   const isDualSystem =
@@ -50,20 +51,22 @@ export function CaseRail() {
           { label: "Layer 1 · Local Pre-Checks (< 2 ms)", items: layer1 },
           { label: "Layer 2 · Live ramen ai (Ed25519)", items: layer2 },
         ]
-      : [
-          {
-            label: isDualSystem
-              ? "System 2 · Live SkillGate (Ed25519)"
-              : "Layer 2 · Live Policy Gate (Ed25519)",
-            items: layer2,
-          },
-          {
-            label: isDualSystem
-              ? "System 1 · ChunkFilter (< 0.2 ms, 0 cloud)"
-              : "Layer 1 · Local Pre-Checks (< 1 ms)",
-            items: layer1,
-          },
-        ];
+      : activeScenarioId === "mission_curation"
+        ? [{ label: "Mission Gate · Pre-Dispatch Cases (5)", items: cases }]
+        : [
+            {
+              label: isDualSystem
+                ? "System 2 · Live SkillGate (Ed25519)"
+                : "Layer 2 · Live Policy Gate (Ed25519)",
+              items: layer2,
+            },
+            {
+              label: isDualSystem
+                ? "System 1 · ChunkFilter (< 0.2 ms, 0 cloud)"
+                : "Layer 1 · Local Pre-Checks (< 1 ms)",
+              items: layer1,
+            },
+          ];
 
   return (
     <aside className="glass-panel case-rail hud-interactive" aria-label="Scenario cases">
