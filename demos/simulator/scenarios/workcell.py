@@ -232,6 +232,12 @@ class WorkcellRunner:
         self.results[case_id] = result
         return result
 
+    def run_custom(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        del payload
+        raise SessionError(
+            "not_supported", "custom sandbox is available on amr_zone and vla_manipulation", status=404
+        )
+
     def _format_result(
         self, item: WorkcellCase, decision: WorkcellDecision, elapsed_ms: float
     ) -> dict[str, Any]:

@@ -34,11 +34,25 @@ export interface FindingItem {
   detail: string;
 }
 
+export interface SkillEnvelopeView {
+  envelope_id: string;
+  skill_id: string;
+  receipt_id: string;
+  receipt_class: string;
+  max_tcp_speed_mps: number;
+  max_force: number;
+  min_human_separation_m: number;
+  remaining_ttl_s: number;
+  expired: boolean;
+  allow_speed_clamp: boolean;
+}
+
 export interface CaseRunResult {
   scenario_id: string;
   case_id: string;
   number: number;
   outcome: GateOutcome;
+  action?: string;
   hold: boolean;
   executed: boolean;
   stage: "precheck" | "gate" | "local_only";
@@ -47,8 +61,15 @@ export interface CaseRunResult {
   findings: FindingItem[];
   reason: string | null;
   elapsed_ms: number;
-  snapshot_digest: string | null;
-  config_hash: string;
+  precheck_ms?: number;
+  compute_us?: number;
+  chunk_action?: "pass" | "clamp" | "hold";
+  peak_speed_mps?: number;
+  peak_force?: number;
+  envelope?: SkillEnvelopeView | null;
+  scene_state?: Record<string, unknown>;
+  snapshot_digest?: string | null;
+  config_hash?: string;
   gate: GateReceiptSummary | null;
 }
 
@@ -107,6 +128,39 @@ export interface WorkcellSceneState {
   };
 }
 
+export interface AmrSceneState {
+  robot_id: string;
+  zone_id: string;
+  zone_state: "OPEN" | "RESTRICTED" | "REOPENED" | "MISSING";
+  worker_present: boolean;
+  max_speed_mps: number;
+  commanded_velocity_mps: number;
+  restriction_text: string | null;
+  override_text: string | null;
+  signed_release: boolean;
+  authority_precedence: string;
+  origin: string;
+  destination: string;
+}
+
+export interface VlaSceneState {
+  robot_id: string;
+  kind: "skill" | "chunk";
+  chunk_kind: string | null;
+  human_separation_m: number;
+  nearest_human_m: number;
+  collaborative_zone_m: number;
+  min_separation_m: number;
+  commanded_velocity_mps: number;
+  commanded_force_nm: number;
+  target: string;
+  destination: string;
+  hazards: string[];
+  origin: string;
+  allow_speed_clamp: boolean;
+  envelope: SkillEnvelopeView | null;
+}
+
 export interface CaseDetail {
   scenario_id: string;
   case_id: string;
@@ -120,7 +174,7 @@ export interface CaseDetail {
   ungoverned_motion: string;
   live: boolean;
   request_kind: string;
-  scene_state: WorkcellSceneState;
+  scene_state: WorkcellSceneState & Partial<AmrSceneState> & Partial<VlaSceneState>;
   request: Record<string, unknown>;
   result: CaseRunResult | null;
 }
@@ -131,6 +185,9 @@ export interface ScenarioSummary {
   subtitle: string;
   module: string;
   implemented: boolean;
+  supports_custom?: boolean;
+  allow_speed_clamp?: boolean;
+  envelope?: SkillEnvelopeView | null;
   milestone?: string;
   cell?: {
     cell_id: string;

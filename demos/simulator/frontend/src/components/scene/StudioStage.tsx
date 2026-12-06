@@ -7,23 +7,30 @@ import type { ThemeMode } from "../../state/useSimulatorStore";
 interface StudioStageProps {
   theme: ThemeMode;
   resetSeq: number;
+  cameraPos?: [number, number, number];
+  cameraTarget?: [number, number, number];
 }
 
 const DEFAULT_CAMERA: [number, number, number] = [4.55, 3.55, 5.15];
 const DEFAULT_TARGET: [number, number, number] = [0.1, 0.82, 0.02];
 
-export function StudioStage({ theme, resetSeq }: StudioStageProps) {
+export function StudioStage({
+  theme,
+  resetSeq,
+  cameraPos = DEFAULT_CAMERA,
+  cameraTarget = DEFAULT_TARGET,
+}: StudioStageProps) {
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
   const { camera } = useThree();
   const light = theme === "light";
 
   useEffect(() => {
-    camera.position.set(...DEFAULT_CAMERA);
+    camera.position.set(...cameraPos);
     if (controlsRef.current) {
-      controlsRef.current.target.set(...DEFAULT_TARGET);
+      controlsRef.current.target.set(...cameraTarget);
       controlsRef.current.update();
     }
-  }, [camera, resetSeq]);
+  }, [camera, resetSeq, cameraPos, cameraTarget]);
 
   const bg = light ? "#EEF2F6" : "#10151C";
   const floorColor = light ? "#E6ECF2" : "#10151C";

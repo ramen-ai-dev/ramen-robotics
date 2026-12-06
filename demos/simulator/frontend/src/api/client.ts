@@ -41,15 +41,23 @@ export async function ensureToken(): Promise<string> {
   return cachedToken;
 }
 
-async function requestJson<T>(path: string, method: "GET" | "POST" = "GET"): Promise<T> {
+async function requestJson<T>(
+  path: string,
+  method: "GET" | "POST" = "GET",
+  body?: Record<string, unknown>
+): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (method === "POST") {
     headers["X-Simulator-Token"] = await ensureToken();
+  }
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
   }
   const response = await fetch(path, {
     method,
     headers,
     credentials: "same-origin",
+    body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const payload = (await response.json()) as T & { error?: string; detail?: string };
   if (!response.ok) {
@@ -64,6 +72,8 @@ export const simulatorApi = {
     requestJson<CaseDetail>(`/api/scenarios/${scenarioId}/cases/${caseId}`),
   runCase: (scenarioId: string, caseId: string) =>
     requestJson<CaseRunResult>(`/api/scenarios/${scenarioId}/cases/${caseId}/run`, "POST"),
+  runCustom: (scenarioId: string, payload: Record<string, unknown>) =>
+    requestJson<CaseRunResult>(`/api/scenarios/${scenarioId}/custom`, "POST", payload),
   resetScenario: (scenarioId: string) =>
     requestJson<ScenarioSummary>(`/api/scenarios/${scenarioId}/reset`, "POST"),
   getAudit: (scenarioId: string) =>

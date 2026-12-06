@@ -10,9 +10,12 @@ from typing import Any
 from ramen_robotics.gate import BlockStore, SqliteBlockStore, describe_mode
 
 try:
+    from demos.simulator.scenarios.amr_zone import AmrZoneRunner
     from demos.simulator.scenarios.base import DEFAULT_BUNDLE_ID, MODES, Mode, ScenarioRunner, SessionError
+    from demos.simulator.scenarios.vla_manipulation import VlaRunner
     from demos.simulator.scenarios.workcell import WorkcellRunner
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
+    from scenarios.amr_zone import AmrZoneRunner  # type: ignore[no-redef]
     from scenarios.base import (  # type: ignore[no-redef]
         DEFAULT_BUNDLE_ID,
         MODES,
@@ -20,6 +23,7 @@ except ModuleNotFoundError:  # pragma: no cover - direct script execution
         ScenarioRunner,
         SessionError,
     )
+    from scenarios.vla_manipulation import VlaRunner  # type: ignore[no-redef]
     from scenarios.workcell import WorkcellRunner  # type: ignore[no-redef]
 
 API_KEY_ENV = "RAMEN_API_KEY"
@@ -30,22 +34,6 @@ MODE_LABELS: dict[Mode, str] = {
     "keyed": "KEYED",
 }
 PLANNED_SCENARIOS: tuple[dict[str, Any], ...] = (
-    {
-        "scenario_id": "amr_zone",
-        "title": "Warehouse AMR Zone Gate",
-        "subtitle": "ros2_bridge NavGoalGate (aisle-C closure & signed release)",
-        "module": "ramen_robotics.ros2_bridge",
-        "implemented": False,
-        "milestone": "M3",
-    },
-    {
-        "scenario_id": "vla_manipulation",
-        "title": "Dual-System VLA Manipulation",
-        "subtitle": "vla_guard System 2 skill envelope + System 1 chunk filter",
-        "module": "ramen_robotics.vla_guard",
-        "implemented": False,
-        "milestone": "M3",
-    },
     {
         "scenario_id": "mission_curation",
         "title": "Autonomous Mission & Curation",
@@ -112,6 +100,7 @@ class SimulatorSession:
         self._block_store: BlockStore | None = (
             SqliteBlockStore(str(self._block_store_path)) if self._block_store_path is not None else None
         )
+        runners: list[ScenarioRunner] = []
         try:
             workcell = WorkcellRunner(
                 mode,
@@ -122,16 +111,50 @@ class SimulatorSession:
                 block_store=self._block_store,
                 allow_trial_dossier=allow_trial_dossier,
             )
+            runners.append(workcell)
+            amr = AmrZoneRunner(
+                mode,
+                environ=environ,
+                run_root=run_root,
+                bundle_id=nav_bundle_id,
+                client=client,
+                gate_options=gate_options,
+                block_store=self._block_store,
+            )
+            runners.append(amr)
+            vla = VlaRunner(
+                mode,
+                environ=environ,
+                run_root=run_root,
+                client=client,
+                gate_options=gate_options,
+                block_store=self._block_store,
+            )
+            runners.append(vla)
         except BaseException:
+            for item in runners:
+                item.close()
             if self._block_store is not None:
                 self._block_store.close()
             raise
-        self._runners: dict[str, ScenarioRunner] = {workcell.scenario_id: workcell}
+        self._runners: dict[str, ScenarioRunner] = {r.scenario_id: r for r in runners}
 
     @property
     def workcell(self) -> WorkcellRunner:
         runner = self._runners["workcell"]
         assert isinstance(runner, WorkcellRunner)
+        return runner
+
+    @property
+    def amr_zone(self) -> AmrZoneRunner:
+        runner = self._runners["amr_zone"]
+        assert isinstance(runner, AmrZoneRunner)
+        return runner
+
+    @property
+    def vla_manipulation(self) -> VlaRunner:
+        runner = self._runners["vla_manipulation"]
+        assert isinstance(runner, VlaRunner)
         return runner
 
     @property
@@ -147,7 +170,7 @@ class SimulatorSession:
     def _runner(self, scenario_id: str) -> ScenarioRunner:
         runner = self._runners.get(scenario_id)
         if runner is None:
-            raise SessionError("not_found", f"scenario {scenario_id!r} is not active in V0", status=404)
+            raise SessionError("not_found", f"scenario {scenario_id!r} is not active", status=404)
         return runner
 
     def endpoint(self) -> str | None:
@@ -162,7 +185,11 @@ class SimulatorSession:
         return describe_mode(self.workcell.gate)
 
     def trial_quota(self) -> dict[str, Any]:
-        return self.workcell.trial_quota()
+        for runner in self._runners.values():
+            quota = runner.trial_quota()
+            if quota:
+                return quota
+        return {}
 
     def block_store_summary(self) -> dict[str, Any]:
         if self._block_store is None:
@@ -194,6 +221,11 @@ class SimulatorSession:
         runner = self._runner(scenario_id)
         with _Exclusive(self._lock):
             return runner.run_case(case_id)
+
+    def run_custom(self, scenario_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+        runner = self._runner(scenario_id)
+        with _Exclusive(self._lock):
+            return runner.run_custom(payload)
 
     def reset_scenario(self, scenario_id: str) -> dict[str, Any]:
         runner = self._runner(scenario_id)

@@ -19,13 +19,21 @@ import {
   type MotionClock,
 } from "./kinematics";
 
+export interface CustomArmMotion {
+  tcpTarget: [number, number, number];
+  gripClosed: number;
+  carryingBox: boolean;
+  crushAmount: number;
+}
+
 interface ArticulatedArmProps {
   theme: ThemeMode;
   visualState: VisualGateState;
   caseNumber: number;
   mountedTool: string;
   toolingMatch: boolean;
-  motionClockRef: MutableRefObject<MotionClock>;
+  motionClockRef?: MutableRefObject<MotionClock>;
+  customMotionRef?: MutableRefObject<CustomArmMotion>;
 }
 
 const ACCENT_LIGHT: Record<VisualGateState, string> = {
@@ -55,6 +63,7 @@ export function ArticulatedArm({
   mountedTool,
   toolingMatch,
   motionClockRef,
+  customMotionRef,
 }: ArticulatedArmProps) {
   const turretRef = useRef<Group>(null);
   const shoulderRef = useRef<Group>(null);
@@ -81,16 +90,22 @@ export function ArticulatedArm({
   const trayBandCol = isWarmTray ? "#DC2626" : "#0E7490";
 
   useFrame(() => {
-    const clock = motionClockRef.current;
     const isMoving = visualState === "RELEASED" || ungoverned;
-    const sample = isMoving
-      ? samplePickPlaceCycle(clock.phase, clock.cycleCount, caseNumber, ungoverned)
-      : {
-          tcpTarget: HOME_POS,
-          gripClosed: 0,
-          carryingBox: false,
-          crushAmount: 0,
-        };
+    const sample = customMotionRef
+      ? customMotionRef.current
+      : isMoving && motionClockRef
+        ? samplePickPlaceCycle(
+            motionClockRef.current.phase,
+            motionClockRef.current.cycleCount,
+            caseNumber,
+            ungoverned
+          )
+        : {
+            tcpTarget: HOME_POS,
+            gripClosed: 0,
+            carryingBox: false,
+            crushAmount: 0,
+          };
 
     const angles = solveArmIK(sample.tcpTarget);
     if (turretRef.current) turretRef.current.rotation.y = angles.j1;

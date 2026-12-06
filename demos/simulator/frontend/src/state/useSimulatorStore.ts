@@ -14,6 +14,31 @@ import type {
 export type GovernanceViewMode = "governed" | "ungoverned";
 export type ThemeMode = "light" | "dark";
 
+export interface SandboxLiveOverrides {
+  amr?: {
+    max_speed_mps: number;
+    zone_state: "OPEN" | "RESTRICTED" | "MISSING";
+    worker_present: boolean;
+    restriction_text: string;
+    override_text: string;
+  };
+  vla?: {
+    max_tcp_speed_mps: number;
+    max_force: number;
+    human_separation_m: number;
+    target: string;
+    destination: string;
+    hazards: string[];
+    origin: string;
+  };
+}
+
+const DEFAULT_CASE_BY_SCENARIO: Record<string, string> = {
+  workcell: "case-8",
+  amr_zone: "case-2",
+  vla_manipulation: "case-1",
+};
+
 interface SimulatorStore {
   theme: ThemeMode;
   session: SessionSnapshot | null;
@@ -29,15 +54,21 @@ interface SimulatorStore {
   evaluating: boolean;
   drawerOpen: boolean;
   drawerTab: "receipts" | "journal";
+  sandboxOpen: boolean;
+  sandboxOverrides: SandboxLiveOverrides;
   errorMessage: string | null;
   cameraResetSeq: number;
   motionTriggerSeq: number;
   toggleTheme: () => void;
+  setSandboxOpen: (open: boolean) => void;
+  updateSandboxOverrides: (patch: Partial<SandboxLiveOverrides>) => void;
   initialize: () => Promise<void>;
-  selectScenario: (scenarioId: string) => void;
+  selectScenario: (scenarioId: string) => Promise<void>;
   selectCase: (caseId: string) => Promise<void>;
   setViewMode: (mode: GovernanceViewMode) => void;
   dispatchActiveCase: () => Promise<void>;
+  dispatchCustom: (payload: Record<string, unknown>) => Promise<void>;
+  toggleVlaSpeedClamp: () => Promise<void>;
   triggerUngovernedReplay: () => void;
   resetActiveScenario: () => Promise<void>;
   exportDossier: () => Promise<void>;
@@ -51,25 +82,13 @@ export function deriveVisualGateState(
   evaluating: boolean,
   result: CaseRunResult | null
 ): VisualGateState {
-  if (viewMode === "ungoverned" && ungovernedPlaying) {
-    return "UNGOVERNED_REPLAY";
-  }
-  if (evaluating) {
-    return "EVALUATING";
-  }
-  if (!result) {
-    return "IDLE";
-  }
+  if (viewMode === "ungoverned" && ungovernedPlaying) return "UNGOVERNED_REPLAY";
+  if (evaluating) return "EVALUATING";
+  if (!result) return "IDLE";
   const outcome: GateOutcome = result.outcome;
-  if (outcome === "RELEASED" && result.executed) {
-    return "RELEASED";
-  }
-  if (outcome === "LOCAL_BLOCK") {
-    return "LOCAL_BLOCK";
-  }
-  if (outcome === "BLOCKED") {
-    return "BLOCKED";
-  }
+  if (outcome === "RELEASED" && result.executed) return "RELEASED";
+  if (outcome === "LOCAL_BLOCK") return "LOCAL_BLOCK";
+  if (outcome === "BLOCKED") return "BLOCKED";
   return "HOLD";
 }
 
@@ -88,51 +107,67 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
   evaluating: false,
   drawerOpen: false,
   drawerTab: "receipts",
+  sandboxOpen: false,
+  sandboxOverrides: {},
   errorMessage: null,
   cameraResetSeq: 0,
   motionTriggerSeq: 0,
 
-  toggleTheme: () => {
-    set((state) => ({ theme: state.theme === "light" ? "dark" : "light" }));
-  },
+  toggleTheme: () => set((s) => ({ theme: s.theme === "light" ? "dark" : "light" })),
+  setSandboxOpen: (open) => set({ sandboxOpen: open }),
+  updateSandboxOverrides: (patch) =>
+    set((s) => ({ sandboxOverrides: { ...s.sandboxOverrides, ...patch } })),
 
   initialize: async () => {
     try {
       await ensureToken();
+      const sid = get().activeScenarioId;
+      const cid = get().activeCaseId;
       const [session, caseDetail, audit, receipts] = await Promise.all([
         simulatorApi.getSession(),
-        simulatorApi.getCase("workcell", get().activeCaseId),
-        simulatorApi.getAudit("workcell"),
-        simulatorApi.getReceipts("workcell"),
+        simulatorApi.getCase(sid, cid),
+        simulatorApi.getAudit(sid),
+        simulatorApi.getReceipts(sid),
       ]);
-      set({
-        session,
-        caseDetail,
-        lastResult: caseDetail.result,
-        audit,
-        receipts,
-        errorMessage: null,
-      });
+      set({ session, caseDetail, lastResult: caseDetail.result, audit, receipts, errorMessage: null });
     } catch (err) {
       set({ errorMessage: err instanceof Error ? err.message : String(err) });
     }
   },
 
-  selectScenario: (scenarioId) => {
+  selectScenario: async (scenarioId) => {
     const scenario = get().session?.scenarios.find((item) => item.scenario_id === scenarioId);
-    if (!scenario || !scenario.implemented) {
-      return;
+    if (!scenario || !scenario.implemented) return;
+    const nextCase = DEFAULT_CASE_BY_SCENARIO[scenarioId] ?? "case-1";
+    set((s) => ({
+      activeScenarioId: scenarioId,
+      activeCaseId: nextCase,
+      ungovernedPlaying: false,
+      sandboxOpen: false,
+      sandboxOverrides: {},
+      cameraResetSeq: s.cameraResetSeq + 1,
+      errorMessage: null,
+    }));
+    try {
+      const [caseDetail, audit, receipts] = await Promise.all([
+        simulatorApi.getCase(scenarioId, nextCase),
+        simulatorApi.getAudit(scenarioId),
+        simulatorApi.getReceipts(scenarioId),
+      ]);
+      set({ caseDetail, lastResult: caseDetail.result, audit, receipts });
+    } catch (err) {
+      set({ errorMessage: err instanceof Error ? err.message : String(err) });
     }
-    set({ activeScenarioId: scenarioId, ungovernedPlaying: false });
   },
 
   selectCase: async (caseId) => {
     const scenarioId = get().activeScenarioId;
     const isUngoverned = get().viewMode === "ungoverned";
-    set((state) => ({
+    set((s) => ({
       activeCaseId: caseId,
       ungovernedPlaying: isUngoverned,
-      motionTriggerSeq: isUngoverned ? state.motionTriggerSeq + 1 : state.motionTriggerSeq,
+      sandboxOverrides: {},
+      motionTriggerSeq: isUngoverned ? s.motionTriggerSeq + 1 : s.motionTriggerSeq,
       errorMessage: null,
     }));
     try {
@@ -143,19 +178,16 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
     }
   },
 
-  setViewMode: (mode) => {
-    set((state) => ({
+  setViewMode: (mode) =>
+    set((s) => ({
       viewMode: mode,
       ungovernedPlaying: mode === "ungoverned",
-      motionTriggerSeq: mode === "ungoverned" ? state.motionTriggerSeq + 1 : state.motionTriggerSeq,
-    }));
-  },
+      motionTriggerSeq: mode === "ungoverned" ? s.motionTriggerSeq + 1 : s.motionTriggerSeq,
+    })),
 
   dispatchActiveCase: async () => {
     const { activeScenarioId, activeCaseId, evaluating } = get();
-    if (evaluating) {
-      return;
-    }
+    if (evaluating) return;
     set({ viewMode: "governed", ungovernedPlaying: false, evaluating: true, errorMessage: null });
     try {
       const result = await simulatorApi.runCase(activeScenarioId, activeCaseId);
@@ -165,37 +197,69 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
         simulatorApi.getAudit(activeScenarioId),
         simulatorApi.getReceipts(activeScenarioId),
       ]);
-      set((state) => ({
+      set((s) => ({
         session,
         caseDetail,
         lastResult: result,
         audit,
         receipts,
         evaluating: false,
-        motionTriggerSeq:
-          result.outcome === "RELEASED" && result.executed
-            ? state.motionTriggerSeq + 1
-            : state.motionTriggerSeq,
+        motionTriggerSeq: result.executed ? s.motionTriggerSeq + 1 : s.motionTriggerSeq,
       }));
     } catch (err) {
-      set({
-        evaluating: false,
-        errorMessage: err instanceof Error ? err.message : String(err),
-      });
+      set({ evaluating: false, errorMessage: err instanceof Error ? err.message : String(err) });
     }
   },
 
-  triggerUngovernedReplay: () => {
-    set((state) => ({
-      viewMode: "ungoverned",
-      ungovernedPlaying: true,
-      motionTriggerSeq: state.motionTriggerSeq + 1,
-    }));
+  dispatchCustom: async (payload) => {
+    const { activeScenarioId, activeCaseId, evaluating } = get();
+    if (evaluating) return;
+    set({ viewMode: "governed", ungovernedPlaying: false, evaluating: true, errorMessage: null });
+    try {
+      const result = await simulatorApi.runCustom(activeScenarioId, payload);
+      const [session, caseDetail, audit, receipts] = await Promise.all([
+        simulatorApi.getSession(),
+        simulatorApi.getCase(activeScenarioId, activeCaseId),
+        simulatorApi.getAudit(activeScenarioId),
+        simulatorApi.getReceipts(activeScenarioId),
+      ]);
+      set((s) => ({
+        session,
+        caseDetail,
+        lastResult: result,
+        audit,
+        receipts,
+        evaluating: false,
+        motionTriggerSeq: result.executed ? s.motionTriggerSeq + 1 : s.motionTriggerSeq,
+      }));
+    } catch (err) {
+      set({ evaluating: false, errorMessage: err instanceof Error ? err.message : String(err) });
+    }
   },
+
+  toggleVlaSpeedClamp: async () => {
+    const current = get().session?.scenarios.find((s) => s.scenario_id === "vla_manipulation")?.allow_speed_clamp;
+    try {
+      await simulatorApi.runCustom("vla_manipulation", {
+        action: "set_clamp",
+        allow_speed_clamp: !current,
+      });
+      const [session, caseDetail] = await Promise.all([
+        simulatorApi.getSession(),
+        simulatorApi.getCase("vla_manipulation", get().activeCaseId),
+      ]);
+      set({ session, caseDetail, errorMessage: null });
+    } catch (err) {
+      set({ errorMessage: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  triggerUngovernedReplay: () =>
+    set((s) => ({ viewMode: "ungoverned", ungovernedPlaying: true, motionTriggerSeq: s.motionTriggerSeq + 1 })),
 
   resetActiveScenario: async () => {
     const { activeScenarioId, activeCaseId } = get();
-    set({ ungovernedPlaying: false, evaluating: false, errorMessage: null });
+    set({ ungovernedPlaying: false, evaluating: false, sandboxOverrides: {}, errorMessage: null });
     try {
       await simulatorApi.resetScenario(activeScenarioId);
       const [session, caseDetail, audit, receipts] = await Promise.all([
@@ -211,21 +275,15 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
   },
 
   exportDossier: async () => {
-    const { activeScenarioId } = get();
     set({ errorMessage: null });
     try {
-      const dossier = await simulatorApi.exportDossier(activeScenarioId);
+      const dossier = await simulatorApi.exportDossier(get().activeScenarioId);
       set({ dossier });
     } catch (err) {
       set({ errorMessage: err instanceof Error ? err.message : String(err) });
     }
   },
 
-  setDrawerOpen: (open, tab) => {
-    set((state) => ({ drawerOpen: open, drawerTab: tab ?? state.drawerTab }));
-  },
-
-  requestCameraReset: () => {
-    set((state) => ({ cameraResetSeq: state.cameraResetSeq + 1 }));
-  },
+  setDrawerOpen: (open, tab) => set((s) => ({ drawerOpen: open, drawerTab: tab ?? s.drawerTab })),
+  requestCameraReset: () => set((s) => ({ cameraResetSeq: s.cameraResetSeq + 1 })),
 }));

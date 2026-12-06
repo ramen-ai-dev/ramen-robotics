@@ -47,7 +47,7 @@ SECURITY_HEADERS: tuple[tuple[str, str], ...] = (
 )
 _CASE_ROUTE = re.compile(r"^/api/scenarios/([a-z0-9_]+)/cases/([a-z0-9_-]+)$")
 _RUN_ROUTE = re.compile(r"^/api/scenarios/([a-z0-9_]+)/cases/([a-z0-9_-]+)/run$")
-_SCENARIO_ACTION = re.compile(r"^/api/scenarios/([a-z0-9_]+)/(audit|receipts|reset|dossier)$")
+_SCENARIO_ACTION = re.compile(r"^/api/scenarios/([a-z0-9_]+)/(audit|receipts|reset|dossier|custom)$")
 
 
 @dataclass(frozen=True)
@@ -124,10 +124,11 @@ class SimulatorApp:
         return frozenset(f"http://{host}" for host in self.allowed_hosts)
 
     def handle(self, method: str, target: str, headers: Mapping[str, str], body: bytes = b"") -> Response:
-        del body
         lowered = {k.lower(): v for k, v in headers.items()}
         if lowered.get("host") not in self.allowed_hosts:
             return error_response(403, "host_not_allowed", f"open http://{BIND_HOST}:{self.port}/")
+        if len(body) > MAX_BODY_BYTES:
+            return error_response(413, "body_too_large", f"bodies are limited to {MAX_BODY_BYTES} bytes")
         path = urlsplit(target).path
         if method == "POST":
             origin = lowered.get("origin")
@@ -137,14 +138,14 @@ class SimulatorApp:
             if not hmac.compare_digest(supplied, self.token.encode("utf-8")):
                 return error_response(403, "token_required", "reload the simulator page")
         try:
-            return self._route(method, path)
+            return self._route(method, path, body)
         except SessionError as error:
             return error_response(error.status, error.code, error.detail, extra_fields=error.extra)
         except Exception as error:
             print(f"ramen simulator: {type(error).__name__} on {method} {path}", file=sys.stderr)
             return error_response(500, "internal_error", type(error).__name__)
 
-    def _route(self, method: str, path: str) -> Response:
+    def _route(self, method: str, path: str, body: bytes) -> Response:
         if path in self._static:
             if method != "GET":
                 return _not_allowed("GET")
@@ -194,8 +195,23 @@ class SimulatorApp:
                 return json_response(200, self.session.receipts_view(sid))
             if action == "reset":
                 return json_response(200, self.session.reset_scenario(sid))
+            if action == "custom":
+                payload = _decode_json_object(body)
+                return json_response(200, self.session.run_custom(sid, payload))
             return json_response(200, self.session.export_dossier(sid))
         return error_response(404, "not_found", "no such route")
+
+
+def _decode_json_object(body: bytes) -> dict[str, Any]:
+    if not body:
+        return {}
+    try:
+        parsed = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise SessionError("bad_request", "request body must be valid UTF-8 JSON", status=400) from None
+    if not isinstance(parsed, dict):
+        raise SessionError("bad_request", "request body must be a JSON object", status=400)
+    return parsed
 
 
 def _not_allowed(allowed: str) -> Response:

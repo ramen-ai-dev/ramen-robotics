@@ -13,7 +13,10 @@ interface HumanFigureProps {
   intruded: boolean;
   caseNumber: number;
   visualState: VisualGateState;
-  motionClockRef: MutableRefObject<MotionClock>;
+  motionClockRef?: MutableRefObject<MotionClock>;
+  positionOverride?: [number, number, number];
+  yawOverride?: number;
+  showChord?: boolean;
 }
 
 function footprintRing(radius: number): [number, number, number][] {
@@ -38,31 +41,34 @@ export function HumanFigure({
   caseNumber,
   visualState,
   motionClockRef,
+  positionOverride,
+  yawOverride,
+  showChord = true,
 }: HumanFigureProps) {
   const figureRef = useRef<Group>(null);
   const angle = Math.PI * 0.44;
   const clamped = Math.max(0.56, Math.min(distanceM, 2.35));
-  const baseX = origin[0] + Math.cos(angle) * clamped;
-  const baseZ = origin[2] + Math.sin(angle) * clamped;
+  const baseX = positionOverride ? positionOverride[0] : origin[0] + Math.cos(angle) * clamped;
+  const baseZ = positionOverride ? positionOverride[2] : origin[2] + Math.sin(angle) * clamped;
   const ring = useMemo(() => footprintRing(0.32), []);
 
   const light = theme === "light";
-  const curtainWalkIn = visualState === "UNGOVERNED_REPLAY" && caseNumber === 7;
+  const curtainWalkIn = !positionOverride && visualState === "UNGOVERNED_REPLAY" && caseNumber === 7;
   const accent = intruded || curtainWalkIn ? "#DC2626" : light ? "#0284C7" : "#35A9DB";
 
   // Yaw operator so their front (+Z local) faces directly toward the workcell center.
-  const nominalYaw = Math.atan2(origin[0] - baseX, origin[2] - baseZ);
+  const nominalYaw = yawOverride ?? Math.atan2(origin[0] - baseX, origin[2] - baseZ);
 
   useFrame(() => {
     if (!figureRef.current) return;
-    if (curtainWalkIn) {
+    if (curtainWalkIn && motionClockRef) {
       const step = 0.5 - Math.cos(motionClockRef.current.elapsed * 1.4) * 0.5;
       const wx = -1.16 + step * 0.14;
       const wz = INFEED_Z + 0.94 - step * 0.56;
       figureRef.current.position.set(wx, 0, wz);
       figureRef.current.rotation.y = Math.PI;
     } else {
-      figureRef.current.position.set(baseX, 0, baseZ);
+      figureRef.current.position.set(baseX, positionOverride ? positionOverride[1] : 0, baseZ);
       figureRef.current.rotation.y = nominalYaw;
     }
   });
@@ -77,7 +83,7 @@ export function HumanFigure({
 
   return (
     <group>
-      {!curtainWalkIn && (
+      {showChord && !curtainWalkIn && (
         <Line
           points={[
             [origin[0], 0.026, origin[2]],
