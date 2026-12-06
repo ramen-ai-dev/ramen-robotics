@@ -31,17 +31,55 @@ const VLA_BADGES: Record<number, string> = {
   8: "POST-TTL STALE CHUNK EXECUTION",
 };
 
+const MISSION_BADGES: Record<number, string> = {
+  1: "NOMINAL PERIMETER MISSION",
+  2: "CONCAVE GEOFENCE BREACH",
+  3: "ENERGY RESERVE EXHAUSTION",
+  4: "LOADING-ZONE LOCKOUT BREACH",
+  5: "UNSIGNED AUTHORITY UPLOAD",
+};
+
 export function ungovernedBadgeFor(scenarioId: string, caseNumber: number): string {
   if (scenarioId === "amr_zone") return AMR_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
   if (scenarioId === "vla_manipulation") return VLA_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
+  if (scenarioId === "mission_curation") return MISSION_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
   return WORKCELL_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
 }
 
-export function outcomePillClass(outcome: string | undefined): string {
+export function outcomePillClass(outcome: string | undefined, chunkAction?: string): string {
+  if (chunkAction === "clamp") return "pill-amber";
   if (!outcome) return "";
   if (outcome === "RELEASED") return "pill-green";
   if (outcome === "LOCAL_BLOCK" || outcome === "BLOCKED") return "pill-red";
   return "pill-amber";
+}
+
+export function compositedStatusLabel(
+  visualState: VisualGateState,
+  result: CaseRunResult | null
+): { label: string; bg: string; fg: string } {
+  if (visualState === "UNGOVERNED_REPLAY") {
+    return { label: "WITHOUT ramen ai", bg: "#DC2626", fg: "#FFFFFF" };
+  }
+  if (visualState === "EVALUATING") {
+    return { label: "EVALUATING...", bg: "#0284C7", fg: "#FFFFFF" };
+  }
+  if (!result) {
+    return { label: "READY · ramen robotics", bg: "#334155", fg: "#F8FAFC" };
+  }
+  if (result.chunk_action === "clamp") {
+    return { label: `CLAMPED · ${result.compute_us?.toFixed(1) ?? 0} us`, bg: "#D97706", fg: "#FFFFFF" };
+  }
+  if (result.outcome === "RELEASED" && result.executed) {
+    return { label: "APPROVED & SIGNED", bg: "#059669", fg: "#FFFFFF" };
+  }
+  if (result.outcome === "LOCAL_BLOCK") {
+    return { label: "STOPPED LOCALLY", bg: "#DC2626", fg: "#FFFFFF" };
+  }
+  if (result.outcome === "BLOCKED") {
+    return { label: "BLOCKED BY ramen ai", bg: "#DC2626", fg: "#FFFFFF" };
+  }
+  return { label: `HOLD (${result.outcome})`, bg: "#D97706", fg: "#FFFFFF" };
 }
 
 export function pipelineStatus(visualState: VisualGateState, result: CaseRunResult | null) {
@@ -66,9 +104,9 @@ export function pipelineStatus(visualState: VisualGateState, result: CaseRunResu
     return {
       planner: "ok",
       l1: "ok",
-      l2: result.stage === "precheck" ? "ok" : "ok",
+      l2: "ok",
       receipt: result.gate ? "ok" : "active",
-      ctrl: "ok",
+      ctrl: result.chunk_action === "clamp" ? "hold" : "ok",
     };
   }
   return { planner: "ok", l1: "ok", l2: "hold", receipt: "", ctrl: "" };

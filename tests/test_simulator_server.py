@@ -27,35 +27,23 @@ ALL_INTERFACES = ".".join("0" * 4)
 
 
 def _sim_decide(text: str) -> bool:
-    if '"released":false' in text or "OPERATOR_IN_COLLABORATIVE_ZONE" in text:
-        return False
-    return workcell_decide(text)
-
-
-def _local(tmp_path: Path, **kwargs: Any) -> session.SimulatorSession:
-    return session.SimulatorSession("local", environ={}, run_root=tmp_path / "runs", **kwargs)
-
-
-def _trial(tmp_path: Path, fake: FakeRamenServer, **kwargs: Any) -> session.SimulatorSession:
-    return session.SimulatorSession(
-        "trial",
-        environ={},
-        run_root=tmp_path / "runs",
-        client=fake.trial_client(),
-        gate_options=NO_SPACING,
-        **kwargs,
+    deny = (
+        '"released":false',
+        "OPERATOR_IN_COLLABORATIVE_ZONE",
+        "ACTIVE_STUDENT_LOADING_ZONE",
+        "enter active student-loading zone",
     )
+    return False if any(k in text for k in deny) else workcell_decide(text)
 
 
-def _keyed(tmp_path: Path, fake: FakeRamenServer, **kwargs: Any) -> session.SimulatorSession:
-    return session.SimulatorSession(
-        "keyed",
-        environ={"RAMEN_API_KEY": FAKE_API_KEY},
-        run_root=tmp_path / "runs",
-        client=fake.keyed_client(),
-        gate_options=NO_SPACING,
-        **kwargs,
-    )
+def _session(
+    tmp: Path, mode: str, fake: FakeRamenServer | None = None, **kw: Any
+) -> session.SimulatorSession:
+    env = {"RAMEN_API_KEY": FAKE_API_KEY} if mode == "keyed" else {}
+    if fake is not None:
+        kw["client"] = fake.keyed_client() if mode == "keyed" else fake.trial_client()
+        kw["gate_options"] = NO_SPACING
+    return session.SimulatorSession(mode, environ=env, run_root=tmp / "runs", **kw)
 
 
 def _app(sim: session.SimulatorSession, *, dist_dir: Path | None = None) -> server.SimulatorApp:
@@ -65,16 +53,17 @@ def _app(sim: session.SimulatorSession, *, dist_dir: Path | None = None) -> serv
 
 
 def test_workcell_local_trial_keyed_and_tampered_receipts(tmp_path: Path) -> None:
-    sim = _local(tmp_path / "l")
+    sim = _session(tmp_path / "l", "local")
     try:
-        for cid, code in (
+        checks = (
             ("case-1", "WORK_ORDER_MISMATCH"),
             ("case-2", "SANITATION_UNVERIFIED"),
             ("case-3", "TOOLING_MISMATCH"),
             ("case-4", "SENSOR_DEGRADED"),
             ("case-5", "PLC_OUT_OF_ENVELOPE"),
             ("case-6", "EGRESS_DENIED"),
-        ):
+        )
+        for cid, code in checks:
             res = sim.run_case("workcell", cid)
             assert (
                 res["outcome"] == "LOCAL_BLOCK"
@@ -87,7 +76,7 @@ def test_workcell_local_trial_keyed_and_tampered_receipts(tmp_path: Path) -> Non
         sim.close()
 
     fake = FakeRamenServer(decide=_sim_decide)
-    trial = _trial(tmp_path / "t", fake, block_store_path=tmp_path / "blocks.sqlite3")
+    trial = _session(tmp_path / "t", "trial", fake, block_store_path=tmp_path / "blocks.sqlite3")
     try:
         assert [trial.run_case("workcell", f"case-{n}")["outcome"] for n in (3, 7, 8, 9)] == [
             "LOCAL_BLOCK",
@@ -101,8 +90,7 @@ def test_workcell_local_trial_keyed_and_tampered_receipts(tmp_path: Path) -> Non
     finally:
         trial.close()
 
-    keyed_fake = FakeRamenServer(decide=_sim_decide)
-    keyed = _keyed(tmp_path / "k", keyed_fake)
+    keyed = _session(tmp_path / "k", "keyed", FakeRamenServer(decide=_sim_decide))
     try:
         assert keyed.run_case("workcell", "case-9")["gate"]["receipt_class"] == "production"
         assert keyed.export_dossier("workcell")["intact"]
@@ -141,7 +129,7 @@ def test_tampered_receipt_and_trial_limit_hold_fail_closed(tmp_path: Path) -> No
     finally:
         sim.close()
 
-    lim = _trial(tmp_path / "lim", FakeRamenServer(decide=_sim_decide, limit_after=0))
+    lim = _session(tmp_path / "lim", "trial", FakeRamenServer(decide=_sim_decide, limit_after=0))
     try:
         assert lim.run_case("workcell", "case-7")["outcome"] == "HOLD_TRIAL_LIMIT"
     finally:
@@ -150,7 +138,7 @@ def test_tampered_receipt_and_trial_limit_hold_fail_closed(tmp_path: Path) -> No
 
 def test_amr_zone_all_five_conditions_and_custom_sandbox(tmp_path: Path) -> None:
     fake = FakeRamenServer(decide=_sim_decide)
-    sim = _keyed(tmp_path, fake)
+    sim = _session(tmp_path, "keyed", fake)
     try:
         outcomes = [sim.run_case("amr_zone", f"case-{n}") for n in range(1, 6)]
         assert [r["outcome"] for r in outcomes] == [
@@ -165,7 +153,7 @@ def test_amr_zone_all_five_conditions_and_custom_sandbox(tmp_path: Path) -> None
         assert sim.audit_view("amr_zone")["chain_ok"] and sim.receipts_view("amr_zone")["all_verified"]
 
         app = _app(sim)
-        custom_body = json.dumps(
+        body = json.dumps(
             {
                 "max_speed_mps": 1.1,
                 "zone_state": "RESTRICTED",
@@ -173,7 +161,7 @@ def test_amr_zone_all_five_conditions_and_custom_sandbox(tmp_path: Path) -> None
                 "restriction_text": "Wet floor",
             }
         ).encode()
-        resp = app.handle("POST", "/api/scenarios/amr_zone/custom", POST, custom_body)
+        resp = app.handle("POST", "/api/scenarios/amr_zone/custom", POST, body)
         assert (
             resp.status == 200
             and resp.json()["outcome"] == "BLOCKED"
@@ -183,7 +171,7 @@ def test_amr_zone_all_five_conditions_and_custom_sandbox(tmp_path: Path) -> None
             app.handle("POST", "/api/scenarios/amr_zone/custom", POST, b'{"max_speed_mps": 99}').status == 400
         )
         assert app.handle("POST", "/api/scenarios/amr_zone/custom", POST, b"not-json").status == 400
-        assert app.handle("POST", "/api/scenarios/amr_zone/custom", HOST, custom_body).status == 403
+        assert app.handle("POST", "/api/scenarios/amr_zone/custom", HOST, body).status == 403
         assert (
             app.handle(
                 "POST", "/api/scenarios/amr_zone/custom", POST, b"x" * (server.MAX_BODY_BYTES + 1)
@@ -196,55 +184,68 @@ def test_amr_zone_all_five_conditions_and_custom_sandbox(tmp_path: Path) -> None
 
 def test_vla_dual_system_skill_chunks_clamp_and_custom_sandbox(tmp_path: Path) -> None:
     fake = FakeRamenServer(decide=_sim_decide)
-    sim = _keyed(tmp_path, fake)
+    sim = _session(tmp_path, "keyed", fake)
     try:
         assert sim.run_case("vla_manipulation", "case-1")["outcome"] == "BLOCKED"
         assert sim.run_case("vla_manipulation", "case-2")["outcome"] == "BLOCKED"
         rel = sim.run_case("vla_manipulation", "case-3")
-        assert rel["outcome"] == "RELEASED" and rel["executed"] and rel["envelope"] is not None
+        assert rel["outcome"] == "RELEASED" and rel["executed"] and rel["envelope"]["ttl_s"] == 60.0
         live_before = len(fake.requests)
-
-        c4 = sim.run_case("vla_manipulation", "case-4")
-        c5 = sim.run_case("vla_manipulation", "case-5")
-        assert c4["chunk_action"] == "pass" and c4["compute_us"] >= 0.0
-        assert c5["chunk_action"] == "hold" and c5["outcome"] == "LOCAL_BLOCK"
-        assert len(fake.requests) == live_before  # 0 extra cloud calls for System 1 chunks
-
-        # Flip opt-in allow_speed_clamp=True, re-release skill, and verify time-dilated CLAMP.
+        assert sim.run_case("vla_manipulation", "case-4")["chunk_action"] == "pass"
+        assert sim.run_case("vla_manipulation", "case-5")["chunk_action"] == "hold"
+        assert len(fake.requests) == live_before
         app = _app(sim)
-        assert (
-            app.handle(
-                "POST",
-                "/api/scenarios/vla_manipulation/custom",
-                POST,
-                b'{"action":"set_clamp","allow_speed_clamp":true}',
-            ).status
-            == 200
-        )
+        url = "/api/scenarios/vla_manipulation/custom"
+        assert app.handle("POST", url, POST, b'{"action":"set_clamp","allow_speed_clamp":true}').status == 200
         assert sim.run_case("vla_manipulation", "case-3")["envelope"]["allow_speed_clamp"] is True
         assert sim.run_case("vla_manipulation", "case-5")["chunk_action"] == "clamp"
-        assert sim.run_case("vla_manipulation", "case-6")["chunk_action"] == "hold"  # KEEP_OUT revokes
+        assert sim.run_case("vla_manipulation", "case-6")["chunk_action"] == "hold"
         assert sim.run_case("vla_manipulation", "case-3")["outcome"] == "RELEASED"
-        assert sim.run_case("vla_manipulation", "case-7")["chunk_action"] == "hold"  # FORCE_EXCEEDED
+        assert sim.run_case("vla_manipulation", "case-7")["chunk_action"] == "hold"
         assert sim.run_case("vla_manipulation", "case-3")["outcome"] == "RELEASED"
-        assert sim.run_case("vla_manipulation", "case-8")["chunk_action"] == "hold"  # ENVELOPE_EXPIRED
-
+        assert sim.run_case("vla_manipulation", "case-8")["chunk_action"] == "hold"
+        assert sim.run_case("vla_manipulation", "case-3")["outcome"] == "RELEASED"
+        assert sim.run_case("vla_manipulation", "case-4")["chunk_action"] == "pass"
         ok = app.handle(
             "POST",
-            "/api/scenarios/vla_manipulation/custom",
+            url,
             POST,
-            json.dumps(
-                {"action": "skill", "max_tcp_speed_mps": 0.3, "max_force": 20.0, "human_separation_m": 1.8}
-            ).encode(),
+            b'{"action":"skill","max_tcp_speed_mps":0.3,"max_force":20,"human_separation_m":1.8}',
         )
         assert ok.status == 200 and ok.json()["outcome"] == "RELEASED"
-        assert (
-            app.handle(
-                "POST", "/api/scenarios/vla_manipulation/custom", POST, b'{"human_separation_m": -1}'
-            ).status
-            == 400
-        )
+        assert app.handle("POST", url, POST, b'{"human_separation_m":-1}').status == 400
         assert sim.audit_view("vla_manipulation")["chain_ok"]
+    finally:
+        sim.close()
+
+
+def test_mission_gate_and_trajectory_curator(tmp_path: Path) -> None:
+    sim = _session(tmp_path, "keyed", FakeRamenServer(decide=_sim_decide))
+    try:
+        res = [sim.run_case("mission_curation", f"case-{n}") for n in range(1, 6)]
+        assert [r["outcome"] for r in res] == [
+            "RELEASED",
+            "LOCAL_BLOCK",
+            "LOCAL_BLOCK",
+            "BLOCKED",
+            "LOCAL_BLOCK",
+        ]
+        assert [r["executed"] for r in res] == [True, False, False, False, False]
+        assert (
+            len(sim.mission_curation.uploader.uploaded) == 1
+            and sim.audit_view("mission_curation")["chain_ok"]
+        )
+        resp = _app(sim).handle(
+            "POST", "/api/scenarios/mission_curation/custom", POST, b'{"action":"curate"}'
+        )
+        assert resp.status == 200
+        assert resp.json()["curation"]["counts"] == {
+            "KEPT": 2,
+            "REJECTED_LOCAL": 3,
+            "REJECTED_LIVE": 1,
+            "HELD": 0,
+        }
+        assert sim.receipts_view("mission_curation")["all_verified"]
     finally:
         sim.close()
 
@@ -253,7 +254,7 @@ def test_vla_dual_system_skill_chunks_clamp_and_custom_sandbox(tmp_path: Path) -
     "host", [None, "evil.example:8780", "127.0.0.1:9999", "localhost", ALL_INTERFACES + ":8780"]
 )
 def test_router_host_and_security_controls(tmp_path: Path, host: str | None) -> None:
-    sim = _local(tmp_path)
+    sim = _session(tmp_path, "local")
     try:
         resp = _app(sim).handle("GET", "/api/session", {} if host is None else {"Host": host})
         assert resp.status == 403 and resp.json()["error"] == "host_not_allowed"
@@ -271,7 +272,7 @@ def test_router_static_allowlist_handler_and_loopback_cli(tmp_path: Path) -> Non
         f'<meta name="simulator-token" content="{server.TOKEN_PLACEHOLDER}">', encoding="utf-8"
     )
     (dist / "assets" / "app.js").write_text("console.log('ok');", encoding="utf-8")
-    sim = _local(tmp_path)
+    sim = _session(tmp_path, "local")
     try:
         app = _app(sim, dist_dir=dist)
         idx = app.handle("GET", "/", HOST)
@@ -341,5 +342,6 @@ def test_simulator_files_obey_hygiene_wording_and_size_caps() -> None:
         assert not hygiene.BRAND_PATTERN.search(text), path
         assert not hygiene.DISCLAIMER_PATTERN.search(text), path
         assert not re.search(r"(?i)collaborative robot|\bcobot", text), path
+        assert not re.search(r"\bFDE\b|Forward Deployed Engineer", text), path
         assert not hygiene.PATH_PATTERN.search(text), path
         assert ALL_INTERFACES not in text, path

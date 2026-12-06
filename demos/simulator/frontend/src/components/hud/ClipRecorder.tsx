@@ -1,36 +1,96 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { deriveVisualGateState, useSimulatorStore } from "../../state/useSimulatorStore";
+import { compositedStatusLabel } from "./hudHelpers";
 
-interface ClipRecorderProps {
-  scenarioId: string;
-}
-
-export function ClipRecorder({ scenarioId }: ClipRecorderProps) {
+/**
+ * 2D-composited WebM MediaRecorder capturing the live WebGL viewport plus a crisp
+ * self-explanatory title and live WITHOUT / BLOCKED / HOLD / APPROVED status pill.
+ * Downloads strictly via the browser to the local Downloads folder (outside git).
+ */
+export function useCompositedRecorder() {
   const [recording, setRecording] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const rafRef = useRef<number | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
-  const toggleRecording = () => {
-    if (recording && recorderRef.current) {
+  const stopRecording = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (recorderRef.current && recorderRef.current.state !== "inactive") {
       recorderRef.current.stop();
-      setRecording(false);
-      return;
     }
+    setRecording(false);
+  }, []);
 
-    const canvas = document.querySelector<HTMLCanvasElement>(".canvas-layer canvas");
-    if (!canvas || typeof canvas.captureStream !== "function" || typeof MediaRecorder === "undefined") {
-      return;
+  const startRecording = useCallback((filenameTag: string): boolean => {
+    const webglCanvas = document.querySelector<HTMLCanvasElement>(".canvas-layer canvas");
+    if (!webglCanvas || typeof MediaRecorder === "undefined") {
+      return false;
     }
+    const width = Math.max(960, webglCanvas.width);
+    const height = Math.max(540, webglCanvas.height);
+    const comp = document.createElement("canvas");
+    comp.width = width;
+    comp.height = height;
+    const ctx = comp.getContext("2d");
+    if (!ctx) return false;
 
-    const stream = canvas.captureStream(30);
+    const drawFrame = () => {
+      const state = useSimulatorStore.getState();
+      const scenario = state.session?.scenarios.find((s) => s.scenario_id === state.activeScenarioId);
+      const visualState = deriveVisualGateState(
+        state.viewMode,
+        state.ungovernedPlaying,
+        state.evaluating,
+        state.lastResult
+      );
+      const pill = compositedStatusLabel(visualState, state.lastResult);
+
+      ctx.drawImage(webglCanvas, 0, 0, width, height);
+
+      // Crisp composited top banner for standalone external clip sharing.
+      const barH = Math.round(height * 0.082);
+      ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
+      ctx.fillRect(0, 0, width, barH);
+
+      const titleFont = Math.max(15, Math.round(barH * 0.36));
+      ctx.font = `600 ${titleFont}px -apple-system, BlinkMacSystemFont, Inter, sans-serif`;
+      ctx.fillStyle = "#F8FAFC";
+      ctx.textBaseline = "middle";
+      const heading = `ramen robotics · ${scenario?.title ?? state.activeScenarioId} — ${
+        state.caseDetail?.title ?? state.activeCaseId
+      }`;
+      ctx.fillText(heading, 20, barH / 2);
+
+      // Status pill on right edge of composited bar.
+      const pillFont = Math.max(14, Math.round(barH * 0.34));
+      ctx.font = `700 ${pillFont}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      const textW = ctx.measureText(pill.label).width;
+      const padX = 16;
+      const pillW = textW + padX * 2;
+      const pillH = Math.round(barH * 0.62);
+      const pillX = width - pillW - 18;
+      const pillY = (barH - pillH) / 2;
+      ctx.fillStyle = pill.bg;
+      ctx.fillRect(pillX, pillY, pillW, pillH);
+      ctx.fillStyle = pill.fg;
+      ctx.fillText(pill.label, pillX + padX, barH / 2);
+
+      rafRef.current = requestAnimationFrame(drawFrame);
+    };
+
+    drawFrame();
+
+    const stream = comp.captureStream(30);
     const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
       ? "video/webm;codecs=vp9"
       : "video/webm";
     const recorder = new MediaRecorder(stream, { mimeType });
     chunksRef.current = [];
     recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) {
-        chunksRef.current.push(event.data);
-      }
+      if (event.data.size > 0) chunksRef.current.push(event.data);
     };
     recorder.onstop = () => {
       const blob = new Blob(chunksRef.current, { type: "video/webm" });
@@ -38,7 +98,7 @@ export function ClipRecorder({ scenarioId }: ClipRecorderProps) {
       const stamp = new Date().toISOString().replace(/[:.]/g, "-");
       const link = document.createElement("a");
       link.href = url;
-      link.download = `ramen-robotics-${scenarioId}-${stamp}.webm`;
+      link.download = `ramen-robotics-${filenameTag}-${stamp}.webm`;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       stream.getTracks().forEach((track) => track.stop());
@@ -47,16 +107,22 @@ export function ClipRecorder({ scenarioId }: ClipRecorderProps) {
     recorderRef.current = recorder;
     recorder.start();
     setRecording(true);
-  };
+    return true;
+  }, []);
 
+  return { recording, startRecording, stopRecording };
+}
+
+export function ClipRecorder({ scenarioId }: { scenarioId: string }) {
+  const { recording, startRecording, stopRecording } = useCompositedRecorder();
   return (
     <button
       type="button"
       className={`icon-btn ${recording ? "recording" : ""}`}
-      onClick={toggleRecording}
-      title="Record WebM clip of the 3D viewport directly to your local Downloads folder"
+      onClick={() => (recording ? stopRecording() : startRecording(scenarioId))}
+      title="Record composited WebM clip directly to your local Downloads folder"
     >
-      {recording ? "Stop Clip" : "Record Clip"}
+      {recording ? "Stop Clip" : "Manual Clip"}
     </button>
   );
 }

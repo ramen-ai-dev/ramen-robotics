@@ -1,4 +1,5 @@
 import { AmrZoneScene } from "./amr/AmrZoneScene";
+import { MissionScene } from "./mission/MissionScene";
 import type { ScenarioPlugin } from "./types";
 import { VlaScene } from "./vla/VlaScene";
 import { WorkcellScene } from "./workcell/WorkcellScene";
@@ -18,5 +19,10 @@ export const SCENARIO_PLUGINS: Record<string, ScenarioPlugin> = {
     id: "vla_manipulation",
     title: "Dual-System VLA Manipulation",
     Scene: VlaScene,
+  },
+  mission_curation: {
+    id: "mission_curation",
+    title: "Autonomous Mission & Curation",
+    Scene: MissionScene,
   },
 };

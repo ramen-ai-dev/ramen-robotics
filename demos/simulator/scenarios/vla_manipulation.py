@@ -239,6 +239,7 @@ class VlaRunner:
         )
 
     def _run_skill(self, case_id: str, number: int, proposal: Any) -> dict[str, Any]:
+        self._clock_offset = 0.0
         started = time.perf_counter()
         decision = self.guard.release_skill(proposal)
         elapsed_ms = (time.perf_counter() - started) * 1000.0

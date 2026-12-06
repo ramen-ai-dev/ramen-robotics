@@ -103,7 +103,12 @@ export function VlaScene({
     }
 
     const clamped = lastResult?.chunk_action === "clamp";
-    const speedRate = ungoverned && (caseDetail.number === 1 || chunkKind === "overspeed") ? 0.85 : clamped ? 0.22 : 0.3;
+    const speedRate =
+      ungoverned && (caseDetail.number === 1 || chunkKind === "overspeed")
+        ? 0.92
+        : clamped
+          ? 0.12
+          : 0.3;
     clockRef.current = (clockRef.current + dt * speedRate) % 1;
     const p = clockRef.current;
 
@@ -168,8 +173,14 @@ export function VlaScene({
 
   const tableCol = light ? "#CBD5E1" : "#253140";
   const legCol = light ? "#475569" : "#1D2733";
-  const trajColor =
-    visualState === "RELEASED" ? "#059669" : visualState === "LOCAL_BLOCK" || visualState === "BLOCKED" || ungoverned ? "#DC2626" : "#0284C7";
+  const clampedActive = visualState === "RELEASED" && lastResult?.chunk_action === "clamp";
+  const trajColor = clampedActive
+    ? "#D97706"
+    : visualState === "RELEASED"
+      ? "#059669"
+      : visualState === "LOCAL_BLOCK" || visualState === "BLOCKED" || ungoverned
+        ? "#DC2626"
+        : "#0284C7";
 
   return (
     <>

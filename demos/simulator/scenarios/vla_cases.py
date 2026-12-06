@@ -19,7 +19,7 @@ ROBOT_ID = "ARM-VLA-02"
 SCENE_ID = "VLA-PALLET-CELL-02"
 FRAME_ID = "world"
 DT_S = 0.02
-TTL_S = 12.0
+TTL_S = 60.0
 
 # Geometrically verified coordinates matching VlaScene.tsx (zero worktable clipping).
 PICK_TCP = (-0.52, 0.822, 0.58)

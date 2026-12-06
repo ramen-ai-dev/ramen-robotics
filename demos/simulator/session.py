@@ -12,6 +12,7 @@ from ramen_robotics.gate import BlockStore, SqliteBlockStore, describe_mode
 try:
     from demos.simulator.scenarios.amr_zone import AmrZoneRunner
     from demos.simulator.scenarios.base import DEFAULT_BUNDLE_ID, MODES, Mode, ScenarioRunner, SessionError
+    from demos.simulator.scenarios.mission_curation import MissionRunner
     from demos.simulator.scenarios.vla_manipulation import VlaRunner
     from demos.simulator.scenarios.workcell import WorkcellRunner
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
@@ -23,6 +24,7 @@ except ModuleNotFoundError:  # pragma: no cover - direct script execution
         ScenarioRunner,
         SessionError,
     )
+    from scenarios.mission_curation import MissionRunner  # type: ignore[no-redef]
     from scenarios.vla_manipulation import VlaRunner  # type: ignore[no-redef]
     from scenarios.workcell import WorkcellRunner  # type: ignore[no-redef]
 
@@ -33,16 +35,7 @@ MODE_LABELS: dict[Mode, str] = {
     "trial": "TRIAL",
     "keyed": "KEYED",
 }
-PLANNED_SCENARIOS: tuple[dict[str, Any], ...] = (
-    {
-        "scenario_id": "mission_curation",
-        "title": "Autonomous Mission & Curation",
-        "subtitle": "mission_and_data MissionGate geofences + TrajectoryCurator",
-        "module": "ramen_robotics.mission_and_data",
-        "implemented": False,
-        "milestone": "M4",
-    },
-)
+PLANNED_SCENARIOS: tuple[dict[str, Any], ...] = ()
 
 
 class ModeError(ValueError):
@@ -131,6 +124,16 @@ class SimulatorSession:
                 block_store=self._block_store,
             )
             runners.append(vla)
+            mission = MissionRunner(
+                mode,
+                environ=environ,
+                run_root=run_root,
+                bundle_id=mission_bundle_id,
+                client=client,
+                gate_options=gate_options,
+                block_store=self._block_store,
+            )
+            runners.append(mission)
         except BaseException:
             for item in runners:
                 item.close()
@@ -155,6 +158,12 @@ class SimulatorSession:
     def vla_manipulation(self) -> VlaRunner:
         runner = self._runners["vla_manipulation"]
         assert isinstance(runner, VlaRunner)
+        return runner
+
+    @property
+    def mission_curation(self) -> MissionRunner:
+        runner = self._runners["mission_curation"]
+        assert isinstance(runner, MissionRunner)
         return runner
 
     @property

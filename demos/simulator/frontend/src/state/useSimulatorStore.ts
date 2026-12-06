@@ -37,6 +37,7 @@ const DEFAULT_CASE_BY_SCENARIO: Record<string, string> = {
   workcell: "case-8",
   amr_zone: "case-2",
   vla_manipulation: "case-1",
+  mission_curation: "case-2",
 };
 
 interface SimulatorStore {
@@ -56,18 +57,24 @@ interface SimulatorStore {
   drawerTab: "receipts" | "journal";
   sandboxOpen: boolean;
   sandboxOverrides: SandboxLiveOverrides;
+  missionTab: "missions" | "curation";
+  legendOpen: boolean;
   errorMessage: string | null;
   cameraResetSeq: number;
   motionTriggerSeq: number;
   toggleTheme: () => void;
   setSandboxOpen: (open: boolean) => void;
+  setMissionTab: (tab: "missions" | "curation") => void;
+  setLegendOpen: (open: boolean) => void;
   updateSandboxOverrides: (patch: Partial<SandboxLiveOverrides>) => void;
   initialize: () => Promise<void>;
   selectScenario: (scenarioId: string) => Promise<void>;
   selectCase: (caseId: string) => Promise<void>;
   setViewMode: (mode: GovernanceViewMode) => void;
-  dispatchActiveCase: () => Promise<void>;
+  dispatchActiveCase: () => Promise<CaseRunResult | null>;
   dispatchCustom: (payload: Record<string, unknown>) => Promise<void>;
+  resolveAndRedispatch: () => Promise<void>;
+  runMissionCuration: () => Promise<void>;
   toggleVlaSpeedClamp: () => Promise<void>;
   triggerUngovernedReplay: () => void;
   resetActiveScenario: () => Promise<void>;
@@ -109,12 +116,16 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
   drawerTab: "receipts",
   sandboxOpen: false,
   sandboxOverrides: {},
+  missionTab: "missions",
+  legendOpen: false,
   errorMessage: null,
   cameraResetSeq: 0,
   motionTriggerSeq: 0,
 
   toggleTheme: () => set((s) => ({ theme: s.theme === "light" ? "dark" : "light" })),
   setSandboxOpen: (open) => set({ sandboxOpen: open }),
+  setMissionTab: (tab) => set({ missionTab: tab }),
+  setLegendOpen: (open) => set({ legendOpen: open }),
   updateSandboxOverrides: (patch) =>
     set((s) => ({ sandboxOverrides: { ...s.sandboxOverrides, ...patch } })),
 
@@ -187,7 +198,7 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
 
   dispatchActiveCase: async () => {
     const { activeScenarioId, activeCaseId, evaluating } = get();
-    if (evaluating) return;
+    if (evaluating) return null;
     set({ viewMode: "governed", ungovernedPlaying: false, evaluating: true, errorMessage: null });
     try {
       const result = await simulatorApi.runCase(activeScenarioId, activeCaseId);
@@ -206,9 +217,40 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
         evaluating: false,
         motionTriggerSeq: result.executed ? s.motionTriggerSeq + 1 : s.motionTriggerSeq,
       }));
+      return result;
     } catch (err) {
       set({ evaluating: false, errorMessage: err instanceof Error ? err.message : String(err) });
+      return null;
     }
+  },
+
+  resolveAndRedispatch: async () => {
+    const { activeScenarioId, activeCaseId, evaluating } = get();
+    if (evaluating) return;
+    // Recover via real verified compliant case / fresh SkillEnvelope — never fakes a verdict.
+    if (activeScenarioId === "vla_manipulation") {
+      await get().selectCase("case-3");
+      const minted = await get().dispatchActiveCase();
+      if (minted?.executed && ["case-4", "case-5", "case-6", "case-7", "case-8"].includes(activeCaseId)) {
+        const nextChunk = activeCaseId === "case-8" ? "case-4" : activeCaseId;
+        await get().selectCase(nextChunk);
+        await get().dispatchActiveCase();
+      }
+      return;
+    }
+    const recoveryCase =
+      activeScenarioId === "workcell"
+        ? "case-9"
+        : activeScenarioId === "amr_zone"
+          ? "case-4"
+          : "case-1";
+    await get().selectCase(recoveryCase);
+    await get().dispatchActiveCase();
+  },
+
+  runMissionCuration: async () => {
+    set({ missionTab: "curation" });
+    await get().dispatchCustom({ action: "curate" });
   },
 
   dispatchCustom: async (payload) => {

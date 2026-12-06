@@ -1,7 +1,9 @@
 import { deriveVisualGateState, useSimulatorStore } from "../../state/useSimulatorStore";
 import { AuditDrawer } from "./AuditDrawer";
-import { ClipRecorder } from "./ClipRecorder";
+import { CaseRail } from "./CaseRail";
 import { CustomSandboxPanel } from "./CustomSandboxPanel";
+import { OutcomeLegend } from "./OutcomeLegend";
+import { PairedControls } from "./PairedControls";
 import { outcomePillClass, pipelineStatus, ungovernedBadgeFor } from "./hudHelpers";
 
 export function GovernanceHUD() {
@@ -10,7 +12,6 @@ export function GovernanceHUD() {
     toggleTheme,
     session,
     activeScenarioId,
-    activeCaseId,
     caseDetail,
     lastResult,
     audit,
@@ -20,14 +21,11 @@ export function GovernanceHUD() {
     evaluating,
     sandboxOpen,
     setSandboxOpen,
-    toggleVlaSpeedClamp,
+    legendOpen,
+    setLegendOpen,
     errorMessage,
     selectScenario,
-    selectCase,
     setViewMode,
-    dispatchActiveCase,
-    triggerUngovernedReplay,
-    resetActiveScenario,
     setDrawerOpen,
     requestCameraReset,
   } = useSimulatorStore();
@@ -35,9 +33,6 @@ export function GovernanceHUD() {
   const activeScenario = session?.scenarios.find((s) => s.scenario_id === activeScenarioId);
   const visualState = deriveVisualGateState(viewMode, ungovernedPlaying, evaluating, lastResult);
   const pipe = pipelineStatus(visualState, lastResult);
-  const cases = activeScenario?.cases ?? [];
-  const layer1 = cases.filter((c) => c.layer === 1);
-  const layer2 = cases.filter((c) => c.layer === 2);
   const sceneState = caseDetail?.scene_state;
   const recentAudit = (audit?.entries ?? []).slice(-4).reverse();
   const ungovernedBadge = ungovernedBadgeFor(activeScenarioId, caseDetail?.number ?? 1);
@@ -57,9 +52,7 @@ export function GovernanceHUD() {
                 key={scenario.scenario_id}
                 type="button"
                 disabled={!scenario.implemented}
-                className={`tab-btn ${scenario.scenario_id === activeScenarioId ? "active" : ""} ${
-                  !scenario.implemented ? "locked" : ""
-                }`}
+                className={`tab-btn ${scenario.scenario_id === activeScenarioId ? "active" : ""}`}
                 onClick={() => void selectScenario(scenario.scenario_id)}
                 title={scenario.subtitle}
               >
@@ -95,6 +88,7 @@ export function GovernanceHUD() {
               ? ` · ${session.quota.remaining}/${session.quota.limit}`
               : ""}
           </span>
+          <PairedControls />
           {activeScenario?.supports_custom && (
             <button
               type="button"
@@ -104,112 +98,27 @@ export function GovernanceHUD() {
               Live Sandbox
             </button>
           )}
+          <button
+            type="button"
+            className={`icon-btn ${legendOpen ? "pill-cyan" : ""}`}
+            onClick={() => setLegendOpen(!legendOpen)}
+          >
+            Legend
+          </button>
           <button type="button" className="icon-btn" onClick={toggleTheme}>
             {theme === "light" ? "Dark" : "Light"}
           </button>
           <button type="button" className="icon-btn" onClick={requestCameraReset}>
             Reset View
           </button>
-          <ClipRecorder scenarioId={activeScenarioId} />
           <button type="button" className="icon-btn" onClick={() => setDrawerOpen(true, "receipts")}>
-            Audit &amp; Receipts ({audit?.entries.length ?? 0})
+            Audit ({audit?.entries.length ?? 0})
           </button>
         </div>
       </header>
 
       <div className="middle-row">
-        <aside className="glass-panel case-rail hud-interactive" aria-label="Scenario cases">
-          <div className="rail-header">
-            <span className="rail-title">{activeScenario?.cell?.cell_id ?? "CELL-PACK-03"}</span>
-            <span className="mono rail-title">{activeScenario?.reached_count ?? 0} released</span>
-          </div>
-
-          <div className="case-list">
-            {(activeScenarioId === "workcell"
-              ? [
-                  { label: "Layer 1 · Local Pre-Checks (< 2 ms)", items: layer1 },
-                  { label: "Layer 2 · Live ramen ai (Ed25519)", items: layer2 },
-                ]
-              : [
-                  {
-                    label:
-                      activeScenarioId === "vla_manipulation"
-                        ? "System 2 · Live SkillGate (Ed25519)"
-                        : "Layer 2 · Live NavGoalGate (Ed25519)",
-                    items: layer2,
-                  },
-                  {
-                    label:
-                      activeScenarioId === "vla_manipulation"
-                        ? "System 1 · ChunkFilter (< 0.2 ms, 0 cloud)"
-                        : "Layer 1 · Local Pre-Checks (< 2 ms)",
-                    items: layer1,
-                  },
-                ]
-            ).map(
-              (group) =>
-                group.items.length > 0 && (
-                  <div key={group.label}>
-                    <div className="layer-divider">{group.label}</div>
-                    {group.items.map((item) => (
-                      <button
-                        key={item.case_id}
-                        type="button"
-                        className={`case-item ${item.case_id === activeCaseId ? "selected" : ""}`}
-                        onClick={() => void selectCase(item.case_id)}
-                      >
-                        <span className="case-item-title">
-                          <span className="case-item-num mono">0{item.number}</span>
-                          {item.title}
-                        </span>
-                        {item.result && (
-                          <span className={`pill mono ${outcomePillClass(item.result.outcome)}`}>
-                            {item.result.chunk_action
-                              ? item.result.chunk_action.toUpperCase()
-                              : item.result.outcome === "RELEASED"
-                                ? "ALLOW"
-                                : item.result.outcome === "BLOCKED"
-                                  ? "BLOCK"
-                                  : item.result.outcome === "LOCAL_BLOCK"
-                                    ? "L1"
-                                    : "HOLD"}
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )
-            )}
-          </div>
-
-          <div className="rail-footer">
-            <p className="case-summary">{caseDetail?.summary ?? "Loading snapshot..."}</p>
-            {activeScenarioId === "vla_manipulation" && (
-              <button type="button" className="icon-btn" onClick={() => void toggleVlaSpeedClamp()}>
-                Over-Speed Mode: {activeScenario?.allow_speed_clamp ? "CLAMP (Time-Dilated)" : "HOLD (Default)"}
-              </button>
-            )}
-            <div className="primary-actions">
-              {viewMode === "ungoverned" ? (
-                <button type="button" className="btn-primary danger" onClick={triggerUngovernedReplay}>
-                  Restart Ungoverned Replay
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="btn-primary"
-                  disabled={evaluating}
-                  onClick={() => void dispatchActiveCase()}
-                >
-                  {evaluating ? "Evaluating..." : "Dispatch through Gate"}
-                </button>
-              )}
-              <button type="button" className="icon-btn" disabled={evaluating} onClick={() => void resetActiveScenario()}>
-                Reset
-              </button>
-            </div>
-          </div>
-        </aside>
+        <CaseRail />
 
         <div className="right-stack">
           <section className="glass-panel status-banner hud-interactive" aria-live="polite">
@@ -218,34 +127,30 @@ export function GovernanceHUD() {
               {visualState === "UNGOVERNED_REPLAY" ? (
                 <span className="pill mono pill-red">{ungovernedBadge}</span>
               ) : lastResult ? (
-                <span className={`pill mono ${outcomePillClass(lastResult.outcome)}`}>
-                  {lastResult.chunk_action
-                    ? `${lastResult.chunk_action.toUpperCase()} · ${lastResult.compute_us?.toFixed(1) ?? 0} us`
-                    : lastResult.action
-                      ? `${lastResult.action} (${lastResult.outcome})`
-                      : lastResult.outcome}
+                <span className={`pill mono ${outcomePillClass(lastResult.outcome, lastResult.chunk_action)}`}>
+                  {lastResult.chunk_action === "clamp"
+                    ? `CLAMPED · ${lastResult.compute_us?.toFixed(1) ?? 0} us`
+                    : lastResult.chunk_action
+                      ? `${lastResult.chunk_action.toUpperCase()} · ${lastResult.compute_us?.toFixed(1) ?? 0} us`
+                      : lastResult.action
+                        ? `${lastResult.action} (${lastResult.outcome})`
+                        : lastResult.outcome}
                 </span>
               ) : (
                 <span className="pill pill-cyan">READY</span>
               )}
             </div>
-            {errorMessage && <p className="status-detail">{errorMessage}</p>}
-            {!errorMessage && visualState === "UNGOVERNED_REPLAY" && (
-              <p className="status-detail">UNGOVERNED BASELINE — NO GATE: {caseDetail?.risk_without_governance}</p>
-            )}
-            {!errorMessage && visualState !== "UNGOVERNED_REPLAY" && lastResult && (
-              <p className="status-detail">
-                {lastResult.outcome === "RELEASED"
-                  ? `${lastResult.reason ?? `Verified ${lastResult.gate?.kid ?? "Ed25519"} receipt`} (${lastResult.elapsed_ms} ms) — executing.`
-                  : `${lastResult.reason ?? lastResult.outcome} (${lastResult.elapsed_ms} ms) — braked.`}
-              </p>
-            )}
-            {!errorMessage && !lastResult && visualState !== "UNGOVERNED_REPLAY" && (
-              <p className="status-detail">
-                {activeScenario?.subtitle ?? "Dispatch through real ramen robotics governance gate."}
-              </p>
-            )}
+            <p className="status-detail">
+              {errorMessage
+                ? errorMessage
+                : visualState === "UNGOVERNED_REPLAY"
+                  ? `UNGOVERNED BASELINE — NO GATE: ${caseDetail?.risk_without_governance ?? ""}`
+                  : lastResult
+                    ? `${lastResult.reason ?? lastResult.outcome} (${lastResult.elapsed_ms} ms)`
+                    : (activeScenario?.subtitle ?? "Dispatch through real ramen robotics governance gate.")}
+            </p>
           </section>
+          <OutcomeLegend />
           <CustomSandboxPanel />
         </div>
       </div>
@@ -266,14 +171,21 @@ export function GovernanceHUD() {
 
           <div className="telemetry-grid mono">
             <div className="metric">
-              <span className="metric-label">Robot</span>
+              <span className="metric-label">Platform</span>
               <span className="metric-value">{sceneState?.robot_id ?? activeScenario?.cell?.robot_id ?? "—"}</span>
             </div>
             <div className="metric">
               <span className="metric-label">Speed</span>
               <span className="metric-value">{(sceneState?.commanded_velocity_mps ?? 0).toFixed(2)} m/s</span>
             </div>
-            {activeScenarioId === "amr_zone" ? (
+            {activeScenarioId === "mission_curation" ? (
+              <div className="metric">
+                <span className="metric-label">Energy Reserve</span>
+                <span className="metric-value">
+                  {(sceneState?.energy_available_wh ?? 500) - (sceneState?.energy_required_wh ?? 200)} / {sceneState?.energy_reserve_wh ?? 100} Wh
+                </span>
+              </div>
+            ) : activeScenarioId === "amr_zone" ? (
               <div className="metric">
                 <span className="metric-label">Aisle-C</span>
                 <span className="metric-value">{sceneState?.zone_state ?? "OPEN"}</span>
@@ -304,7 +216,13 @@ export function GovernanceHUD() {
             <div className="metric">
               <span className="metric-label">State</span>
               <span className="metric-value">
-                {visualState === "RELEASED" ? "EXECUTING" : visualState === "UNGOVERNED_REPLAY" ? "UNGOVERNED" : "BRAKED"}
+                {lastResult?.chunk_action === "clamp"
+                  ? "CLAMPED"
+                  : visualState === "RELEASED"
+                    ? "EXECUTING"
+                    : visualState === "UNGOVERNED_REPLAY"
+                      ? "UNGOVERNED"
+                      : "BRAKED"}
               </span>
             </div>
           </div>

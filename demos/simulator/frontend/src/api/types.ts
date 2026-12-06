@@ -67,6 +67,7 @@ export interface CaseRunResult {
   peak_speed_mps?: number;
   peak_force?: number;
   envelope?: SkillEnvelopeView | null;
+  curation?: CurationView;
   scene_state?: Record<string, unknown>;
   snapshot_digest?: string | null;
   config_hash?: string;
@@ -161,6 +162,45 @@ export interface VlaSceneState {
   envelope: SkillEnvelopeView | null;
 }
 
+export interface CurationEpisodeView {
+  episode_id: string;
+  text: string;
+  trajectory: [number, number, number][];
+  verdict: {
+    episode_id: string;
+    status: "KEPT" | "REJECTED_LOCAL" | "REJECTED_LIVE" | "HELD";
+    stage: string;
+    codes: string[];
+    reason: string | null;
+    steering: string | null;
+    receipt_id: string | null;
+    receipt_verified: boolean;
+  } | null;
+}
+
+export interface CurationView {
+  ran: boolean;
+  counts: Record<string, number>;
+  live_requests: number;
+  episodes: CurationEpisodeView[];
+}
+
+export interface MissionSceneState {
+  robot_id: string;
+  geofence_id: string;
+  polygon: [number, number][];
+  keep_out: { center: [number, number, number]; radius: number };
+  waypoints: { id: string; x: number; y: number; z: number }[];
+  commanded_velocity_mps: number;
+  energy_available_wh: number;
+  energy_required_wh: number;
+  energy_reserve_wh: number;
+  hazard_flags: string[];
+  evidence_label: string;
+  authority_signed: boolean;
+  curation: CurationView | null;
+}
+
 export interface CaseDetail {
   scenario_id: string;
   case_id: string;
@@ -174,7 +214,10 @@ export interface CaseDetail {
   ungoverned_motion: string;
   live: boolean;
   request_kind: string;
-  scene_state: WorkcellSceneState & Partial<AmrSceneState> & Partial<VlaSceneState>;
+  scene_state: WorkcellSceneState &
+    Partial<AmrSceneState> &
+    Partial<VlaSceneState> &
+    Partial<MissionSceneState>;
   request: Record<string, unknown>;
   result: CaseRunResult | null;
 }
@@ -188,6 +231,7 @@ export interface ScenarioSummary {
   supports_custom?: boolean;
   allow_speed_clamp?: boolean;
   envelope?: SkillEnvelopeView | null;
+  curation?: CurationView;
   milestone?: string;
   cell?: {
     cell_id: string;
