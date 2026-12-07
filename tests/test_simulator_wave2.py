@@ -247,6 +247,31 @@ def test_clickable_primary_source_url_policy_and_zero_external_assets(tmp_path: 
         ):
             assert sim.case_view("driving_streets", cid)["story"]["source_url"] == expected
 
+        # Verify rapid cross-scene transitions 07 -> 01 -> 02 -> 03 -> 04 -> 05 -> 06 -> 07 -> 01
+        defaults = {
+            "workcell": "case-8",
+            "amr_zone": "case-2",
+            "vla_manipulation": "case-1",
+            "mission_curation": "case-2",
+            "humanoid_incidents": "case-2",
+            "domestic_benchmarks": "case-1",
+            "driving_streets": "case-4",
+        }
+        seq = (
+            "driving_streets",
+            "workcell",
+            "amr_zone",
+            "vla_manipulation",
+            "mission_curation",
+            "humanoid_incidents",
+            "domestic_benchmarks",
+            "driving_streets",
+            "workcell",
+        )
+        for sid in seq:
+            detail = sim.case_view(sid, defaults[sid])
+            assert detail["scenario_id"] == sid and isinstance(detail["scene_state"], dict)
+
         # Every declared primary-source URL must be clean canonical https:// with zero tracking params.
         for key, url in SOURCE_URLS.items():
             parts = urlsplit(url)

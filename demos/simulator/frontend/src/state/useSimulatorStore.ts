@@ -45,6 +45,8 @@ const DEFAULT_CASE_BY_SCENARIO: Record<string, string> = {
   driving_streets: "case-4",
 };
 
+let scenarioTransitionSeq = 0;
+
 interface SimulatorStore {
   theme: ThemeMode;
   session: SessionSnapshot | null;
@@ -159,24 +161,34 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
     const scenario = get().session?.scenarios.find((item) => item.scenario_id === scenarioId);
     if (!scenario || !scenario.implemented) return;
     const nextCase = DEFAULT_CASE_BY_SCENARIO[scenarioId] ?? "case-1";
-    set((s) => ({
-      activeScenarioId: scenarioId,
-      activeCaseId: nextCase,
-      ungovernedPlaying: false,
-      sandboxOpen: false,
-      sandboxOverrides: {},
-      cameraResetSeq: s.cameraResetSeq + 1,
-      errorMessage: null,
-    }));
+    const reqId = ++scenarioTransitionSeq;
     try {
       const [caseDetail, audit, receipts] = await Promise.all([
         simulatorApi.getCase(scenarioId, nextCase),
         simulatorApi.getAudit(scenarioId),
         simulatorApi.getReceipts(scenarioId),
       ]);
-      set({ caseDetail, lastResult: caseDetail.result, audit, receipts });
+      if (reqId !== scenarioTransitionSeq) return;
+      // Atomic single-set transition: scenarioId, default caseDetail, and cleared transient state
+      // commit together so no scene ever renders for even 1 frame with another scenario's caseDetail.
+      set((s) => ({
+        activeScenarioId: scenarioId,
+        activeCaseId: nextCase,
+        caseDetail,
+        lastResult: caseDetail.result,
+        audit,
+        receipts,
+        ungovernedPlaying: false,
+        playbackPhase: null,
+        sandboxOpen: false,
+        sandboxOverrides: {},
+        cameraResetSeq: s.cameraResetSeq + 1,
+        errorMessage: null,
+      }));
     } catch (err) {
-      set({ errorMessage: err instanceof Error ? err.message : String(err) });
+      if (reqId === scenarioTransitionSeq) {
+        set({ errorMessage: err instanceof Error ? err.message : String(err) });
+      }
     }
   },
 

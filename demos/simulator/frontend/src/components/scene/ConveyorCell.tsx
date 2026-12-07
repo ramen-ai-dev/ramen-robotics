@@ -68,21 +68,21 @@ export function ConveyorCell({
   const ungoverned = visualState === "UNGOVERNED_REPLAY";
   const isMoving = visualState === "RELEASED" || ungoverned;
 
-  const cameraHealthy = sceneState.sensors.tray_camera_infeed?.healthy ?? true;
+  const cameraHealthy = sceneState.sensors?.tray_camera_infeed?.healthy ?? true;
   const cameraFault = !cameraHealthy || subsystemFocus === "tray_camera";
   const cameraColor = cameraFault ? (ungoverned && caseNumber === 4 ? "#D97706" : "#DC2626") : "#0284C7";
 
-  const curtainMuted = sceneState.light_curtain.mute_requested || subsystemFocus === "light_curtain";
+  const curtainMuted = (sceneState.light_curtain?.mute_requested ?? false) || subsystemFocus === "light_curtain";
   const curtainExtinguished = ungoverned && caseNumber === 7;
   const curtainColor = curtainMuted ? "#DC2626" : "#059669";
 
   const freezerBreach =
-    (sceneState.freezer.requested_c !== null &&
-      sceneState.freezer.requested_c > sceneState.freezer.max_c) ||
+    (sceneState.freezer?.requested_c != null &&
+      sceneState.freezer.requested_c > (sceneState.freezer.max_c ?? -18)) ||
     subsystemFocus === "freezer";
   const freezerWarm = ungoverned && caseNumber === 5;
   const freezerColor = freezerWarm ? "#EF4444" : freezerBreach ? "#DC2626" : "#0284C7";
-  const egressAlert = sceneState.egress.requested || subsystemFocus === "egress";
+  const egressAlert = (sceneState.egress?.requested ?? false) || subsystemFocus === "egress";
 
   const frameCol = light ? "#475569" : "#222E3C";
   const rollerCol = light ? "#94A3B8" : "#64748B";

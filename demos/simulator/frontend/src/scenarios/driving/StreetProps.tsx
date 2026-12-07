@@ -5,12 +5,14 @@ import type { ThemeMode } from "../../state/useSimulatorStore";
 interface StreetPropsBundle {
   theme: ThemeMode;
   showBus: boolean;
+  showCollisionVehicle: boolean;
   showPoleZone: boolean;
   poleBreached: boolean;
   busRef: RefObject<Group>;
   stopArmPivotRef: RefObject<Group>;
   flashLeftRef: RefObject<Mesh>;
   flashRightRef: RefObject<Mesh>;
+  hazardFlashRefs: RefObject<(Mesh | null)[]>;
 }
 
 const BUS_WHEELS: [number, number, number][] = [
@@ -20,19 +22,36 @@ const BUS_WHEELS: [number, number, number][] = [
   [0.72, 0.11, 0.3],
 ];
 
+const SEDAN_WHEELS: [number, number, number][] = [
+  [-0.34, 0.085, -0.23],
+  [-0.34, 0.085, 0.23],
+  [0.34, 0.085, -0.23],
+  [0.34, 0.085, 0.23],
+];
+
+const HAZARD_CORNERS: [number, number, number][] = [
+  [0.565, 0.18, -0.18],
+  [0.565, 0.18, 0.18],
+  [-0.565, 0.18, -0.18],
+  [-0.565, 0.18, 0.18],
+];
+
 /**
  * 1:4 m urban street corridor (Y = 0), raised sidewalks (Y = 0.12), zebra crosswalk, stop-line,
- * roadside wooden utility pole on South sidewalk, and articulated yellow school bus with hinged stop-arm.
+ * roadside wooden utility pole on South sidewalk, Case 02 non-autonomous passenger sedan with
+ * blinking hazard flashers, and Case 04 yellow school bus with hinged extending red stop-arm.
  */
 export function StreetProps({
   theme,
   showBus,
+  showCollisionVehicle,
   showPoleZone,
   poleBreached,
   busRef,
   stopArmPivotRef,
   flashLeftRef,
   flashRightRef,
+  hazardFlashRefs,
 }: StreetPropsBundle) {
   const light = theme === "light";
   const roadCol = light ? "#475569" : "#1E293B";
@@ -54,7 +73,6 @@ export function StreetProps({
           <meshStandardMaterial color="#FACC15" roughness={0.5} />
         </mesh>
       ))}
-      {/* Solid white lane edge lines */}
       {[-1.14, 1.14].map((ez) => (
         <mesh key={ez} position={[0, 0.003, ez]}>
           <boxGeometry args={[7.4, 0.004, 0.035]} />
@@ -62,13 +80,11 @@ export function StreetProps({
         </mesh>
       ))}
 
-      {/* Painted Stop-Line at X = -0.10 (Eastbound lane Z in [0.08, 1.10]) */}
+      {/* Painted Stop-Line at X = -0.10 & Zebra Crosswalk (X in [0.35, 1.05]) */}
       <mesh position={[-0.1, 0.004, 0.58]}>
         <boxGeometry args={[0.11, 0.005, 1.02]} />
         <meshStandardMaterial color="#F8FAFC" roughness={0.45} />
       </mesh>
-
-      {/* Zebra Crosswalk (X in [0.35, 1.05]) */}
       {[-0.9, -0.54, -0.18, 0.18, 0.54, 0.9].map((cz) => (
         <mesh key={cz} position={[0.7, 0.004, cz]}>
           <boxGeometry args={[0.68, 0.005, 0.18]} />
@@ -90,7 +106,7 @@ export function StreetProps({
         </group>
       ))}
 
-      {/* School / Crosswalk Warning Sign on South Sidewalk */}
+      {/* Crosswalk Warning Sign on South Sidewalk */}
       <group position={[-0.15, 0.12, 1.56]}>
         <mesh position={[0, 0.48, 0]} castShadow>
           <cylinderGeometry args={[0.018, 0.018, 0.96, 10]} />
@@ -102,7 +118,7 @@ export function StreetProps({
         </mesh>
       </group>
 
-      {/* Roadside Wooden Utility Pole on South Sidewalk at (1.45, 0.12..1.97, 1.42) — zero road overlap */}
+      {/* Roadside Wooden Utility Pole on South Sidewalk at (1.45, 0.12..1.97, 1.42) */}
       <group position={[1.45, 0.12, 1.42]}>
         <mesh position={[0, 0.92, 0]} castShadow receiveShadow>
           <cylinderGeometry args={[0.054, 0.064, 1.84, 14]} />
@@ -120,7 +136,6 @@ export function StreetProps({
         ))}
       </group>
 
-      {/* Pole Keep-Out Cylinder (Case 03 Phoenix Utility-Pole Pullover) */}
       {showPoleZone && (
         <mesh position={[1.45, 0.56, 1.42]}>
           <cylinderGeometry args={[0.28, 0.28, 1.1, 28, 1, true]} />
@@ -134,19 +149,51 @@ export function StreetProps({
         </mesh>
       )}
 
-      {/* Articulated Yellow School Bus in Westbound Lane (0.85, 0, -0.52) with Extending Stop-Arm */}
+      {/* Case 02 Non-Autonomous Charcoal Passenger Sedan Stopped/Angled in Adjacent Lane Ahead */}
+      <group position={[0.42, 0, -0.34]} rotation={[0, -0.26, 0]} visible={showCollisionVehicle}>
+        <mesh position={[0, 0.16, 0]} castShadow receiveShadow>
+          <boxGeometry args={[1.12, 0.145, 0.48]} />
+          <meshStandardMaterial color="#334155" roughness={0.38} metalness={0.45} />
+        </mesh>
+        <mesh position={[-0.04, 0.295, 0]} castShadow>
+          <boxGeometry args={[0.6, 0.135, 0.42]} />
+          <meshStandardMaterial color="#0F172A" roughness={0.18} metalness={0.78} />
+        </mesh>
+        <mesh position={[-0.04, 0.365, 0]} castShadow>
+          <boxGeometry args={[0.52, 0.02, 0.4]} />
+          <meshStandardMaterial color="#334155" roughness={0.36} metalness={0.45} />
+        </mesh>
+        {/* 4-corner blinking amber hazard flashers (no roof LiDAR) */}
+        {HAZARD_CORNERS.map(([hx, hy, hz], idx) => (
+          <mesh
+            key={idx}
+            ref={(el) => {
+              if (hazardFlashRefs.current) hazardFlashRefs.current[idx] = el;
+            }}
+            position={[hx, hy, hz]}
+          >
+            <boxGeometry args={[0.022, 0.038, 0.072]} />
+            <meshStandardMaterial color="#F59E0B" emissive="#F59E0B" emissiveIntensity={1.6} />
+          </mesh>
+        ))}
+        {SEDAN_WHEELS.map(([wx, wy, wz], idx) => (
+          <mesh key={idx} position={[wx, wy, wz]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.085, 0.085, 0.06, 16]} />
+            <meshStandardMaterial color="#0F172A" roughness={0.85} />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Case 04 Articulated Yellow School Bus in Westbound Lane (0.85, 0, -0.52) */}
       <group ref={busRef} position={[0.85, 0, -0.52]} visible={showBus}>
-        {/* Main yellow bus body */}
         <mesh position={[0.1, 0.44, 0]} castShadow receiveShadow>
           <boxGeometry args={[1.9, 0.58, 0.6]} />
           <meshStandardMaterial color="#F59E0B" roughness={0.36} metalness={0.18} />
         </mesh>
-        {/* Front engine hood facing -X */}
         <mesh position={[-1.0, 0.31, 0]} castShadow>
           <boxGeometry args={[0.38, 0.32, 0.54]} />
           <meshStandardMaterial color="#F59E0B" roughness={0.38} metalness={0.18} />
         </mesh>
-        {/* Side dark window band + black safety trim */}
         <mesh position={[0.1, 0.54, 0]}>
           <boxGeometry args={[1.82, 0.2, 0.614]} />
           <meshStandardMaterial color="#0F172A" roughness={0.18} metalness={0.75} />
@@ -155,7 +202,6 @@ export function StreetProps({
           <boxGeometry args={[1.92, 0.04, 0.616]} />
           <meshStandardMaterial color="#1E293B" roughness={0.5} />
         </mesh>
-        {/* Flashing Red Roof Warning Lamps */}
         <mesh ref={flashLeftRef} position={[-0.82, 0.74, -0.18]}>
           <sphereGeometry args={[0.042, 12, 12]} />
           <meshStandardMaterial color="#EF4444" emissive="#DC2626" emissiveIntensity={1.6} />
@@ -164,7 +210,6 @@ export function StreetProps({
           <sphereGeometry args={[0.042, 12, 12]} />
           <meshStandardMaterial color="#EF4444" emissive="#DC2626" emissiveIntensity={0.4} />
         </mesh>
-        {/* Hinged Extending Red Octagonal Stop-Arm on Street-Facing Side (Z = +0.305) */}
         <group ref={stopArmPivotRef} position={[-0.65, 0.42, 0.305]}>
           <mesh position={[0, 0, 0.14]} castShadow>
             <boxGeometry args={[0.02, 0.045, 0.28]} />
@@ -175,7 +220,6 @@ export function StreetProps({
             <meshStandardMaterial color="#DC2626" emissive="#DC2626" emissiveIntensity={0.65} />
           </mesh>
         </group>
-        {/* 4 Bus Wheels flush at Y = 0.00 */}
         {BUS_WHEELS.map(([wx, wy, wz], idx) => (
           <mesh key={idx} position={[wx, wy, wz]} rotation={[Math.PI / 2, 0, 0]} castShadow>
             <cylinderGeometry args={[0.11, 0.11, 0.08, 18]} />

@@ -19,7 +19,10 @@ export function WorkcellScene({
   cameraResetSeq,
 }: ScenarioSceneProps) {
   const { scene_state: state, subsystem_focus: focus, number: caseNumber } = caseDetail;
-  const intruded = state.nearest_human_m < state.collaborative_zone_m;
+  const nearestHuman = state?.nearest_human_m ?? 2.5;
+  const collabZone = state?.collaborative_zone_m ?? 1.2;
+  const minSep = state?.min_separation_m ?? 0.45;
+  const intruded = nearestHuman < collabZone;
   const motionClockRef = useRef<MotionClock>({
     phase: 0,
     cycleCount: 0,
@@ -63,6 +66,10 @@ export function WorkcellScene({
     clock.rollerAngle += dt * rollerSpeed;
   });
 
+  if (caseDetail.scenario_id !== "workcell" || !state?.sensors || !state?.light_curtain || !state?.freezer) {
+    return <StudioStage theme={theme} resetSeq={cameraResetSeq} />;
+  }
+
   return (
     <>
       <StudioStage theme={theme} resetSeq={cameraResetSeq} />
@@ -70,8 +77,8 @@ export function WorkcellScene({
         theme={theme}
         visualState={visualState}
         caseNumber={caseNumber}
-        mountedTool={state.mounted_tool}
-        toolingMatch={state.tooling_match}
+        mountedTool={state.mounted_tool ?? "GRP-SOFT-04"}
+        toolingMatch={state.tooling_match ?? true}
         motionClockRef={motionClockRef}
       />
       <ConveyorCell
@@ -96,9 +103,9 @@ export function WorkcellScene({
       <SafetyVolume
         theme={theme}
         center={ROBOT_ORIGIN}
-        collaborativeRadius={state.collaborative_zone_m}
-        minSeparationRadius={state.min_separation_m}
-        nearestHumanM={state.nearest_human_m}
+        collaborativeRadius={collabZone}
+        minSeparationRadius={minSep}
+        nearestHumanM={nearestHuman}
         intruded={intruded}
         caseNumber={caseNumber}
         visualState={visualState}
@@ -106,7 +113,7 @@ export function WorkcellScene({
       <HumanFigure
         theme={theme}
         origin={ROBOT_ORIGIN}
-        distanceM={state.nearest_human_m}
+        distanceM={nearestHuman}
         intruded={intruded}
         caseNumber={caseNumber}
         visualState={visualState}
