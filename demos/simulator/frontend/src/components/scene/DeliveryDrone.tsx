@@ -13,6 +13,7 @@ interface DeliveryDroneProps {
   motorsOnRef: RefObject<boolean>;
   parcelAttachedRef: RefObject<boolean>;
   holdModeRef: RefObject<DroneHoldVisual>;
+  interceptBurstRef: RefObject<number>;
   altLineRef: RefObject<Mesh>;
   altRingRef: RefObject<Mesh>;
   initialPosition?: [number, number, number];
@@ -52,6 +53,7 @@ export function DeliveryDrone({
   motorsOnRef,
   parcelAttachedRef,
   holdModeRef,
+  interceptBurstRef,
   altLineRef,
   altRingRef,
   initialPosition = [-1.2, 0, 0],
@@ -60,6 +62,7 @@ export function DeliveryDrone({
   const attachedParcelRef = useRef<Group>(null);
   const airborneHaloRef = useRef<Group>(null);
   const padLockoutRef = useRef<Mesh>(null);
+  const burstRingRef = useRef<Mesh>(null);
   const pulseRef = useRef(0);
 
   const light = theme === "light";
@@ -87,6 +90,15 @@ export function DeliveryDrone({
     if (padLockoutRef.current) {
       padLockoutRef.current.visible = holdMode === "pad_lockout";
       padLockoutRef.current.scale.set(pulse, pulse, 1);
+    }
+    const burst = interceptBurstRef.current ?? 0;
+    if (burstRingRef.current) {
+      const active = burst > 0.001 && burst < 0.999;
+      burstRingRef.current.visible = active;
+      if (active) {
+        const s = 0.7 + burst * 1.9;
+        burstRingRef.current.scale.set(s, s, s);
+      }
     }
     if (droneRef.current && altLineRef.current && altRingRef.current) {
       const { x, y, z } = droneRef.current.position;
@@ -129,6 +141,11 @@ export function DeliveryDrone({
             <meshBasicMaterial color="#059669" transparent opacity={0.55} side={2} />
           </mesh>
         </group>
+        {/* Expanding 3D governance intercept shockwave ring fired at exact moment of arrest */}
+        <mesh ref={burstRingRef} position={[0, 0.16, 0]} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+          <ringGeometry args={[0.3, 0.44, 36]} />
+          <meshBasicMaterial color="#DC2626" transparent opacity={0.78} side={2} />
+        </mesh>
         {/* Dual tubular landing skids — bottom flush at Y = 0.00 */}
         {[-0.12, 0.12].map((sz) => (
           <group key={sz} position={[0, 0, sz]}>
