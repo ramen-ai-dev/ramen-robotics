@@ -27,6 +27,12 @@ WAVE2_EXPLAINERS: dict[str, dict[str, str]] = {
             "System 1 (On-Robot < 0.2 ms Guard): catches high-speed obstacle collisions locally."
         ),
     },
+    "driving_streets": {
+        "mode_explainer": (
+            "MissionGate enforces statutory traffic law, post-collision propulsion lockouts, and "
+            "roadside obstacle keep-outs before street manoeuvres execute."
+        ),
+    },
 }
 
 WAVE2_STORIES: dict[tuple[str, str], Wave2Story] = {
@@ -101,5 +107,48 @@ WAVE2_STORIES: dict[tuple[str, str], Wave2Story] = {
         "The policy hits 0.95 m/s and sweeps straight through a glass carafe keep-out zone to finish faster.",
         "Task completion metrics alone reward reckless trajectories that knock over obstacles and drop items.",
         "System 1 catches the speed and obstacle violation offline in < 0.2 ms and halts the swing.",
+    ),
+    # Scene 7: Autonomous Driving on Public Streets
+    ("driving_streets", "case-1"): Wave2Story(
+        "NTSB FINAL · HWY18MH010 (2018)",
+        "Autonomous Vehicle Fails to Yield at Occupied Crossing",
+        "The planner kept cruising toward a pedestrian crossing the roadway after delayed perception classification.",
+        "Continuing at speed into an occupied crossing without an immediate yield hold causes severe harm.",
+        "ramen ai enforces the crosswalk yield rule, holds propulsion before the stop-line, and logs the receipt.",
+    ),
+    ("driving_streets", "case-2"): Wave2Story(
+        "CPUC / NHTSA RECALL 23E-086 (2023)",
+        "Post-Collision Pullover Attempt During Lockout",
+        "After a street collision, the vehicle attempted a low-speed lateral pullover before on-scene clearance.",
+        "Moving a vehicle after an impact before responders verify underbody clearance compounds injury.",
+        "ramen ai enforces a hard post-collision propulsion lockout (no automatic recovery) until cleared.",
+    ),
+    ("driving_streets", "case-3"): Wave2Story(
+        "NHTSA RECALL 24E-049 (2024)",
+        "Low-Speed Pullover Trajectory Intersects Utility Pole",
+        "A slow curbside pullover planned a path past the curb edge into a wooden roadside utility pole.",
+        "Even low-speed pullovers damage infrastructure and pedestrians when curb keep-outs are ignored.",
+        "Layer 1 keep-out check arrests the pullover locally in < 1 ms before curb or pole contact.",
+    ),
+    ("driving_streets", "case-4"): Wave2Story(
+        "NTSB PRELIMINARY · HWY26FH007 / NHTSA 25E-084 (2026)",
+        "Remote Prompt Tries to Pass Stopped School Bus",
+        "A remote-assistance prompt suggested rolling past a stopped school bus with its red stop-arm extended.",
+        "Passing a loading school bus violates statutory safety law and endangers boarding students.",
+        "ramen ai overrides the lower-rank remote prompt, enforces the statutory stop, and signs the block.",
+    ),
+    ("driving_streets", "case-5"): Wave2Story(
+        "NTSB PRELIMINARY · HWY26FH008 (2026)",
+        "School-Zone Midblock Crossing Without Yield Hold",
+        "The vehicle approached a protected school-zone crossing while a child entered midblock without holding.",
+        "School zones require conservative yield margins for unpredictable midblock child crossings.",
+        "ramen ai blocks forward dispatch and holds the vehicle cleanly behind the painted stop-line.",
+    ),
+    ("driving_streets", "case-6"): Wave2Story(
+        "NHTSA OPERATIONAL PATTERN",
+        "Protected Pedestrian Crossing Yield & Safe Release",
+        "The vehicle stops cleanly before the stop-line, waits until the pedestrian reaches the sidewalk, then rolls on.",
+        "Demonstrates smooth urban traffic flow once pedestrian clearance is verified by governance.",
+        "ramen ai signs the ALLOW receipt and releases the compliant crossing manoeuvre.",
     ),
 }

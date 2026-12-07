@@ -1,5 +1,6 @@
 import { AmrZoneScene } from "./amr/AmrZoneScene";
 import { DomesticScene } from "./domestic/DomesticScene";
+import { DrivingScene } from "./driving/DrivingScene";
 import { HumanoidScene } from "./humanoid/HumanoidScene";
 import { MissionScene } from "./mission/MissionScene";
 import type { ScenarioPlugin } from "./types";
@@ -13,4 +14,5 @@ export const SCENARIO_PLUGINS: Record<string, ScenarioPlugin> = {
   mission_curation: { id: "mission_curation", title: "Autonomous Mission & Curation", Scene: MissionScene },
   humanoid_incidents: { id: "humanoid_incidents", title: "Humanoid & Public Incidents", Scene: HumanoidScene },
   domestic_benchmarks: { id: "domestic_benchmarks", title: "Domestic Manipulation Benchmarks", Scene: DomesticScene },
+  driving_streets: { id: "driving_streets", title: "Autonomous Driving on Public Streets", Scene: DrivingScene },
 };

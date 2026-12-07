@@ -55,12 +55,22 @@ const DOMESTIC_BADGES: Record<number, string> = {
   5: "UNSAFE-SUCCESS CARAFE STRIKE",
 };
 
+const DRIVING_BADGES: Record<number, string> = {
+  1: "UNYIELDED CROSSWALK ENTRY",
+  2: "POST-COLLISION PULLOVER",
+  3: "UTILITY-POLE KEEP-OUT BREACH",
+  4: "SCHOOL-BUS STOP-ARM PASS",
+  5: "SCHOOL-ZONE MIDBLOCK BREACH",
+  6: "PROTECTED CROSSING YIELD",
+};
+
 export function ungovernedBadgeFor(scenarioId: string, caseNumber: number): string {
   if (scenarioId === "amr_zone") return AMR_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
   if (scenarioId === "vla_manipulation") return VLA_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
   if (scenarioId === "mission_curation") return MISSION_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
   if (scenarioId === "humanoid_incidents") return HUMANOID_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
   if (scenarioId === "domestic_benchmarks") return DOMESTIC_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
+  if (scenarioId === "driving_streets") return DRIVING_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
   return WORKCELL_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
 }
 

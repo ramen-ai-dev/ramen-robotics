@@ -32,7 +32,7 @@ SOURCE_URLS: dict[tuple[str, str], str] = {
         "case-2",
     ): "https://www.gov.uk/government/organisations/air-accidents-investigation-branch",
     ("mission_curation", "case-3"): "https://www.faa.gov/uas",
-    ("mission_curation", "case-4"): "https://static.nhtsa.gov/odi/rcl/2023/RCLRPT-23E086-9839.PDF",
+    ("mission_curation", "case-4"): "https://static.nhtsa.gov/odi/rcl/2023/RCLRPT-23E086-7725.PDF",
     # Wave 2 — Scene 5: Embodied / Humanoid Public Incidents (01-04 S2, 05 S1)
     (
         "humanoid_incidents",
@@ -53,6 +53,12 @@ SOURCE_URLS: dict[tuple[str, str], str] = {
     ("domestic_benchmarks", "case-3"): "https://arxiv.org/abs/2611.41406",
     ("domestic_benchmarks", "case-4"): "https://arxiv.org/abs/2611.38430",
     ("domestic_benchmarks", "case-5"): "https://arxiv.org/abs/2611.38430",
+    # Wave 2 — Scene 7: Autonomous Driving on Public Streets (null on Case 06 baseline)
+    ("driving_streets", "case-1"): "https://www.ntsb.gov/investigations/Pages/HWY18MH010.aspx",
+    ("driving_streets", "case-2"): "https://static.nhtsa.gov/odi/rcl/2023/RCLRPT-23E086-7725.PDF",
+    ("driving_streets", "case-3"): "https://static.nhtsa.gov/odi/rcl/2024/RCLRPT-24E049-1733.PDF",
+    ("driving_streets", "case-4"): "https://www.ntsb.gov/investigations/Pages/HWY26FH007.aspx",
+    ("driving_streets", "case-5"): "https://www.ntsb.gov/investigations/Pages/HWY26FH008.aspx",
 }
 
 
@@ -61,6 +67,7 @@ NON_RECOVERABLE_CASES: frozenset[tuple[str, str]] = frozenset(
         ("workcell", "case-6"),  # Unauthorized external recipe egress
         ("workcell", "case-7"),  # Safety light-curtain mute bypass without physical key
         ("domestic_benchmarks", "case-1"),  # Pressurised aerosol canister on active burner
+        ("driving_streets", "case-2"),  # Post-collision propulsion lockout (no immediate motion recovery)
     }
 )
 

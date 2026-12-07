@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { ensureToken, simulatorApi } from "../api/client";
+import { executeCompliantRecovery } from "./recoveryResolver";
 import type {
   AuditSnapshot,
   CaseDetail,
@@ -41,6 +42,7 @@ const DEFAULT_CASE_BY_SCENARIO: Record<string, string> = {
   mission_curation: "case-2",
   humanoid_incidents: "case-2",
   domestic_benchmarks: "case-1",
+  driving_streets: "case-4",
 };
 
 interface SimulatorStore {
@@ -232,38 +234,16 @@ export const useSimulatorStore = create<SimulatorStore>((set, get) => ({
   },
 
   resolveAndRedispatch: async () => {
-    const { activeScenarioId, activeCaseId, caseDetail, evaluating } = get();
+    const { activeScenarioId, activeCaseId, caseDetail, evaluating, selectCase, dispatchActiveCase, dispatchCustom } =
+      get();
     if (evaluating || caseDetail?.recoverable === false) return null;
-    // Recover via exact compliant variant of the active scenario — never fakes a verdict.
-    if (activeScenarioId === "vla_manipulation") {
-      await get().selectCase("case-3");
-      const minted = await get().dispatchActiveCase();
-      if (minted?.executed && ["case-4", "case-5", "case-6", "case-7", "case-8"].includes(activeCaseId)) {
-        await get().selectCase("case-4");
-        return get().dispatchActiveCase();
-      }
-      return minted;
-    }
-    if (activeScenarioId === "humanoid_incidents") {
-      if (activeCaseId === "case-1") {
-        await get().selectCase("case-4");
-        return get().dispatchActiveCase();
-      }
-      return get().dispatchCustom({ action: "humanoid_safe_recovery", from_case: activeCaseId });
-    }
-    if (activeScenarioId === "domestic_benchmarks") {
-      if (activeCaseId === "case-2" || activeCaseId === "case-3") {
-        return get().dispatchCustom({ action: "domestic_safe_recovery", from_case: activeCaseId });
-      }
-      if (activeCaseId === "case-5") {
-        await get().selectCase("case-4");
-        return get().dispatchActiveCase();
-      }
-      return null;
-    }
-    const recoveryCase = activeScenarioId === "workcell" ? "case-9" : activeScenarioId === "amr_zone" ? "case-4" : "case-1";
-    await get().selectCase(recoveryCase);
-    return get().dispatchActiveCase();
+    return executeCompliantRecovery({
+      activeScenarioId,
+      activeCaseId,
+      selectCase,
+      dispatchActiveCase,
+      dispatchCustom,
+    });
   },
 
   runMissionCuration: async () => {

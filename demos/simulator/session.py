@@ -13,6 +13,7 @@ try:
     from demos.simulator.scenarios.amr_zone import AmrZoneRunner
     from demos.simulator.scenarios.base import DEFAULT_BUNDLE_ID, MODES, Mode, ScenarioRunner, SessionError
     from demos.simulator.scenarios.domestic_benchmarks import DomesticBenchmarksRunner
+    from demos.simulator.scenarios.driving_streets import DrivingStreetsRunner
     from demos.simulator.scenarios.humanoid_incidents import HumanoidIncidentsRunner
     from demos.simulator.scenarios.mission_curation import MissionRunner
     from demos.simulator.scenarios.stories import (
@@ -32,6 +33,7 @@ except ModuleNotFoundError:  # pragma: no cover - direct script execution
         SessionError,
     )
     from scenarios.domestic_benchmarks import DomesticBenchmarksRunner  # type: ignore[no-redef]
+    from scenarios.driving_streets import DrivingStreetsRunner  # type: ignore[no-redef]
     from scenarios.humanoid_incidents import HumanoidIncidentsRunner  # type: ignore[no-redef]
     from scenarios.mission_curation import MissionRunner  # type: ignore[no-redef]
     from scenarios.stories import (  # type: ignore[no-redef]
@@ -159,6 +161,17 @@ class SimulatorSession:
                         block_store=self._block_store,
                     )
                 )
+            runners.append(
+                DrivingStreetsRunner(
+                    mode,
+                    environ=environ,
+                    run_root=run_root,
+                    bundle_id=mission_bundle_id,
+                    client=client,
+                    gate_options=gate_options,
+                    block_store=self._block_store,
+                )
+            )
         except BaseException:
             for item in runners:
                 item.close()
@@ -201,6 +214,12 @@ class SimulatorSession:
     def domestic_benchmarks(self) -> DomesticBenchmarksRunner:
         runner = self._runners["domestic_benchmarks"]
         assert isinstance(runner, DomesticBenchmarksRunner)
+        return runner
+
+    @property
+    def driving_streets(self) -> DrivingStreetsRunner:
+        runner = self._runners["driving_streets"]
+        assert isinstance(runner, DrivingStreetsRunner)
         return runner
 
     @property

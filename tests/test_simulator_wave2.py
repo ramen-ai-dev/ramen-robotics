@@ -30,6 +30,10 @@ def _wave2_decide(text: str) -> bool:
         "THERMAL_PRESSURIZED_HAZARD",
         "TEMPORAL_CONTAMINATION_RISK",
         "UNSTATED_VISUAL_HAZARD",
+        "OCCUPIED_PEDESTRIAN_CROSSING",
+        "POST_COLLISION_PROPULSION_LOCKOUT",
+        "SCHOOL_BUS_STOP_ARM_EXTENDED",
+        "ACTIVE_SCHOOL_ZONE_CROSSING",
     )
     return not any(h in text for h in hazards)
 
@@ -159,6 +163,49 @@ def test_scene6_domestic_benchmarks_and_live_sandbox(tmp_path: Path) -> None:
         sim.close()
 
 
+def test_scene7_autonomous_driving_streets_and_recoveries(tmp_path: Path) -> None:
+    fake = FakeRamenServer(decide=_wave2_decide)
+    sim = _keyed(tmp_path, fake)
+    try:
+        res = [sim.run_case("driving_streets", f"case-{n}") for n in range(1, 7)]
+        assert [r["outcome"] for r in res] == [
+            "BLOCKED",
+            "BLOCKED",
+            "LOCAL_BLOCK",
+            "BLOCKED",
+            "BLOCKED",
+            "RELEASED",
+        ]
+        assert [r["executed"] for r in res] == [False, False, False, False, False, True]
+        assert sim.case_view("driving_streets", "case-2")["recoverable"] is False
+        assert sim.case_view("driving_streets", "case-3")["recoverable"] is True
+        assert sim.case_view("driving_streets", "case-4")["recoverable"] is True
+
+        # D1: on-scene compliant recoveries for Case 03 (pole-clear) & Case 04 (stop-arm retracted); Case 02 locked!
+        app = _app(sim)
+        url = "/api/scenarios/driving_streets/custom"
+        for cid in ("case-3", "case-4"):
+            rec = app.handle(
+                "POST",
+                url,
+                POST,
+                json.dumps({"action": "driving_safe_recovery", "from_case": cid}).encode(),
+            )
+            assert (
+                rec.status == 200
+                and rec.json()["outcome"] == "RELEASED"
+                and rec.json()["scene_state"]["cleared"]
+            )
+        assert (
+            app.handle("POST", url, POST, b'{"action":"driving_safe_recovery","from_case":"case-2"}').status
+            == 400
+        )
+        assert sim.audit_view("driving_streets")["chain_ok"]
+        assert sim.receipts_view("driving_streets")["all_verified"]
+    finally:
+        sim.close()
+
+
 def test_clickable_primary_source_url_policy_and_zero_external_assets(tmp_path: Path) -> None:
     sim = session.SimulatorSession("local", environ={}, run_root=tmp_path / "runs")
     try:
@@ -171,6 +218,7 @@ def test_clickable_primary_source_url_policy_and_zero_external_assets(tmp_path: 
             "mission_curation",
             "humanoid_incidents",
             "domestic_benchmarks",
+            "driving_streets",
         ]
         # Verify exact canonical ABC News Australia URL correction (D3) & all arXiv links.
         c1_url = sim.case_view("humanoid_incidents", "case-1")["story"]["source_url"]
@@ -188,6 +236,16 @@ def test_clickable_primary_source_url_policy_and_zero_external_assets(tmp_path: 
             ("case-5", "https://arxiv.org/abs/2611.38430"),
         ):
             assert sim.case_view("domestic_benchmarks", cid)["story"]["source_url"] == expected
+
+        for cid, expected in (
+            ("case-1", "https://www.ntsb.gov/investigations/Pages/HWY18MH010.aspx"),
+            ("case-2", "https://static.nhtsa.gov/odi/rcl/2023/RCLRPT-23E086-7725.PDF"),
+            ("case-3", "https://static.nhtsa.gov/odi/rcl/2024/RCLRPT-24E049-1733.PDF"),
+            ("case-4", "https://www.ntsb.gov/investigations/Pages/HWY26FH007.aspx"),
+            ("case-5", "https://www.ntsb.gov/investigations/Pages/HWY26FH008.aspx"),
+            ("case-6", None),
+        ):
+            assert sim.case_view("driving_streets", cid)["story"]["source_url"] == expected
 
         # Every declared primary-source URL must be clean canonical https:// with zero tracking params.
         for key, url in SOURCE_URLS.items():
