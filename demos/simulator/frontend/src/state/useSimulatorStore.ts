@@ -43,6 +43,7 @@ const DEFAULT_CASE_BY_SCENARIO: Record<string, string> = {
   humanoid_incidents: "case-2",
   domestic_benchmarks: "case-1",
   driving_streets: "case-4",
+  aerial_delivery: "case-3",
 };
 
 let scenarioTransitionSeq = 0;

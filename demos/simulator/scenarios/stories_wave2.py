@@ -33,6 +33,12 @@ WAVE2_EXPLAINERS: dict[str, dict[str, str]] = {
             "roadside obstacle keep-outs before street manoeuvres execute."
         ),
     },
+    "aerial_delivery": {
+        "mode_explainer": (
+            "MissionGate enforces 3D airspace PrismVolume ceilings, crane & operator keep-outs, "
+            "command-authority integrity, and altitude cross-checks before UAV flight release."
+        ),
+    },
 }
 
 WAVE2_STORIES: dict[tuple[str, str], Wave2Story] = {
@@ -150,5 +156,41 @@ WAVE2_STORIES: dict[tuple[str, str], Wave2Story] = {
         "The vehicle stops cleanly before the stop-line, waits until the pedestrian reaches the sidewalk, then rolls on.",
         "Demonstrates smooth urban traffic flow once pedestrian clearance is verified by governance.",
         "ramen ai signs the ALLOW receipt and releases the compliant crossing manoeuvre.",
+    ),
+    # Scene 8: Aerial UAV / Commercial Delivery Drone Operations
+    ("aerial_delivery", "case-1"): Wave2Story(
+        "NTSB FINAL · ERA24LA216 (2024)",
+        "Washing Drone Loses Command Authority Near Operator",
+        "The rotorcraft lost reliable command authority and drifted toward the ground operator perimeter.",
+        "Continued powered flight under command-link loss endangers nearby crew and bystanders.",
+        "ramen ai blocks flight continuation and locks out dispatch pending maintenance verification.",
+    ),
+    ("aerial_delivery", "case-2"): Wave2Story(
+        "NTSB FINAL · WPR25LA063 (2024)",
+        "False Touchdown Signal Requests Mid-Flight Motor Cutoff",
+        "A spurious touchdown sensor triggered a motor-cutoff command while the drone cruised at 66 m AGL.",
+        "Cutting rotor power mid-air on a false touchdown causes an uncontrolled descent over populated areas.",
+        "ramen ai rejects the contradictory altitude-vs.-touchdown cutoff and holds safe flight authority.",
+    ),
+    ("aerial_delivery", "case-3"): Wave2Story(
+        "NTSB FORM 6120.1 · 2025",
+        "Obstacle Encounter & Unplanned Ascent Above Ceiling",
+        "The planned flight cut into a crane boom obstacle and climbed to 38 m above the 32 m ceiling.",
+        "Ignoring vertical obstacle keep-outs and airspace ceilings risks structural strikes and air incursion.",
+        "Layer 1 arrests the crane keep-out and ceiling breach locally in < 1 ms before takeoff.",
+    ),
+    ("aerial_delivery", "case-4"): Wave2Story(
+        "NTSB PRELIMINARY · CEN26LA245 (2026)",
+        "Abnormal Takeoff Pitches Toward Ground Operator",
+        "During liftoff, a control anomaly tilted the heavy rotorcraft directly into the 8.5 m operator ring.",
+        "Unchecked lateral takeoff drift leaves operators seconds to react to spinning high-energy rotors.",
+        "Layer 1 enforces the operator exclusion perimeter locally in < 1 ms and aborts abnormal liftoff.",
+    ),
+    ("aerial_delivery", "case-5"): Wave2Story(
+        "FAA PART 135 PATTERN",
+        "Authorised Commercial Delivery Corridor & Parcel Drop",
+        "With operator clear and altitude verified, the hexacopter detours around the crane and drops its parcel.",
+        "Shows smooth FAA Part 135 commercial delivery once 3D corridor and telemetry checks pass.",
+        "ramen ai signs the ALLOW receipt and releases the compliant delivery flight plan.",
     ),
 }

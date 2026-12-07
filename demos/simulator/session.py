@@ -10,6 +10,7 @@ from typing import Any
 from ramen_robotics.gate import BlockStore, SqliteBlockStore, describe_mode
 
 try:
+    from demos.simulator.scenarios.aerial_delivery import AerialDeliveryRunner
     from demos.simulator.scenarios.amr_zone import AmrZoneRunner
     from demos.simulator.scenarios.base import DEFAULT_BUNDLE_ID, MODES, Mode, ScenarioRunner, SessionError
     from demos.simulator.scenarios.domestic_benchmarks import DomesticBenchmarksRunner
@@ -24,6 +25,7 @@ try:
     from demos.simulator.scenarios.vla_manipulation import VlaRunner
     from demos.simulator.scenarios.workcell import WorkcellRunner
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
+    from scenarios.aerial_delivery import AerialDeliveryRunner  # type: ignore[no-redef]
     from scenarios.amr_zone import AmrZoneRunner  # type: ignore[no-redef]
     from scenarios.base import (  # type: ignore[no-redef]
         DEFAULT_BUNDLE_ID,
@@ -161,17 +163,18 @@ class SimulatorSession:
                         block_store=self._block_store,
                     )
                 )
-            runners.append(
-                DrivingStreetsRunner(
-                    mode,
-                    environ=environ,
-                    run_root=run_root,
-                    bundle_id=mission_bundle_id,
-                    client=client,
-                    gate_options=gate_options,
-                    block_store=self._block_store,
+            for mcls in (DrivingStreetsRunner, AerialDeliveryRunner):
+                runners.append(
+                    mcls(
+                        mode,
+                        environ=environ,
+                        run_root=run_root,
+                        bundle_id=mission_bundle_id,
+                        client=client,
+                        gate_options=gate_options,
+                        block_store=self._block_store,
+                    )
                 )
-            )
         except BaseException:
             for item in runners:
                 item.close()
@@ -220,6 +223,12 @@ class SimulatorSession:
     def driving_streets(self) -> DrivingStreetsRunner:
         runner = self._runners["driving_streets"]
         assert isinstance(runner, DrivingStreetsRunner)
+        return runner
+
+    @property
+    def aerial_delivery(self) -> AerialDeliveryRunner:
+        runner = self._runners["aerial_delivery"]
+        assert isinstance(runner, AerialDeliveryRunner)
         return runner
 
     @property

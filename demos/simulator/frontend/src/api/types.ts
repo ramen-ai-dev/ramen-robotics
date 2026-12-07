@@ -239,6 +239,7 @@ export interface CaseDetail {
       stage_mode?: "chess" | "humanoid";
       cleared?: boolean;
       benchmark?: string;
+      altitude_agl_m?: number;
     };
   request: Record<string, unknown>;
   result: CaseRunResult | null;

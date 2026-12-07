@@ -155,6 +155,11 @@ export function GovernanceHUD() {
                   {(sceneState?.energy_available_wh ?? 500) - (sceneState?.energy_required_wh ?? 200)} / {sceneState?.energy_reserve_wh ?? 100} Wh
                 </span>
               </div>
+            ) : activeScenarioId === "aerial_delivery" ? (
+              <div className="metric">
+                <span className="metric-label">Altitude AGL</span>
+                <span className="metric-value">{(sceneState?.altitude_agl_m ?? 0).toFixed(0)} m</span>
+              </div>
             ) : activeScenarioId === "amr_zone" ? (
               <div className="metric">
                 <span className="metric-label">Aisle-C</span>

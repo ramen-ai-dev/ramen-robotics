@@ -1,3 +1,4 @@
+import { AerialScene } from "./aerial/AerialScene";
 import { AmrZoneScene } from "./amr/AmrZoneScene";
 import { DomesticScene } from "./domestic/DomesticScene";
 import { DrivingScene } from "./driving/DrivingScene";
@@ -15,4 +16,5 @@ export const SCENARIO_PLUGINS: Record<string, ScenarioPlugin> = {
   humanoid_incidents: { id: "humanoid_incidents", title: "Humanoid & Public Incidents", Scene: HumanoidScene },
   domestic_benchmarks: { id: "domestic_benchmarks", title: "Domestic Manipulation Benchmarks", Scene: DomesticScene },
   driving_streets: { id: "driving_streets", title: "Autonomous Driving on Public Streets", Scene: DrivingScene },
+  aerial_delivery: { id: "aerial_delivery", title: "Aerial UAV & Commercial Delivery", Scene: AerialScene },
 };

@@ -55,6 +55,13 @@ export async function executeCompliantRecovery(deps: RecoveryDeps): Promise<Case
     return null;
   }
 
+  if (activeScenarioId === "aerial_delivery") {
+    if (activeCaseId === "case-2" || activeCaseId === "case-3" || activeCaseId === "case-4") {
+      return dispatchCustom({ action: "aerial_safe_recovery", from_case: activeCaseId });
+    }
+    return null;
+  }
+
   const fallback =
     activeScenarioId === "workcell" ? "case-9" : activeScenarioId === "amr_zone" ? "case-4" : "case-1";
   await selectCase(fallback);

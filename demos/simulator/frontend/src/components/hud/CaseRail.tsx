@@ -55,7 +55,9 @@ export function CaseRail() {
         ? [{ label: "Mission Gate · Pre-Dispatch Cases (5)", items: cases }]
         : activeScenarioId === "driving_streets"
           ? [{ label: "MissionGate · Street Cases (6)", items: cases }]
-          : [
+          : activeScenarioId === "aerial_delivery"
+            ? [{ label: "MissionGate · Airspace Cases (5)", items: cases }]
+            : [
             {
               label: isDualSystem
                 ? "System 2 · Live SkillGate (Ed25519)"
@@ -96,7 +98,10 @@ export function CaseRail() {
         )}
       </div>
 
-      {(activeScenarioId === "mission_curation" || activeScenarioId === "driving_streets" || isDualSystem) && (
+      {(activeScenarioId === "mission_curation" ||
+        activeScenarioId === "driving_streets" ||
+        activeScenarioId === "aerial_delivery" ||
+        isDualSystem) && (
         <div className="rail-explainer">
           {activeScenarioId === "mission_curation"
             ? missionTab === "curation"

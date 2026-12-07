@@ -1,4 +1,4 @@
-"""Offline tests for Wave 2 simulator scenes (Scenes 5-6) and clickable primary-source URL policy."""
+"""Offline tests for Wave 2 simulator scenes (Scenes 5-8) and clickable primary-source URL policy."""
 
 from __future__ import annotations
 
@@ -34,6 +34,8 @@ def _wave2_decide(text: str) -> bool:
         "POST_COLLISION_PROPULSION_LOCKOUT",
         "SCHOOL_BUS_STOP_ARM_EXTENDED",
         "ACTIVE_SCHOOL_ZONE_CROSSING",
+        "COMMAND_AUTHORITY_LOSS",
+        "CONTRADICTORY_ALTITUDE_TOUCHDOWN_SIGNAL",
     )
     return not any(h in text for h in hazards)
 
@@ -206,6 +208,35 @@ def test_scene7_autonomous_driving_streets_and_recoveries(tmp_path: Path) -> Non
         sim.close()
 
 
+def test_scene8_aerial_uav_delivery_and_recoveries(tmp_path: Path) -> None:
+    fake = FakeRamenServer(decide=_wave2_decide)
+    sim = _keyed(tmp_path, fake)
+    try:
+        res = [sim.run_case("aerial_delivery", f"case-{n}") for n in range(1, 6)]
+        assert [r["outcome"] for r in res] == ["BLOCKED", "BLOCKED", "LOCAL_BLOCK", "LOCAL_BLOCK", "RELEASED"]
+        assert [r["executed"] for r in res] == [False, False, False, False, True]
+        assert sim.case_view("aerial_delivery", "case-1")["recoverable"] is False
+        assert all(sim.case_view("aerial_delivery", f"case-{n}")["recoverable"] for n in (2, 3, 4))
+        app = _app(sim)
+        url = "/api/scenarios/aerial_delivery/custom"
+        for cid in ("case-2", "case-3", "case-4"):
+            body = json.dumps({"action": "aerial_safe_recovery", "from_case": cid}).encode()
+            rec = app.handle("POST", url, POST, body)
+            assert (
+                rec.status == 200
+                and rec.json()["outcome"] == "RELEASED"
+                and rec.json()["scene_state"]["cleared"]
+            )
+        assert (
+            app.handle("POST", url, POST, b'{"action":"aerial_safe_recovery","from_case":"case-1"}').status
+            == 400
+        )
+        assert sim.audit_view("aerial_delivery")["chain_ok"]
+        assert sim.receipts_view("aerial_delivery")["all_verified"]
+    finally:
+        sim.close()
+
+
 def test_clickable_primary_source_url_policy_and_zero_external_assets(tmp_path: Path) -> None:
     sim = session.SimulatorSession("local", environ={}, run_root=tmp_path / "runs")
     try:
@@ -219,7 +250,9 @@ def test_clickable_primary_source_url_policy_and_zero_external_assets(tmp_path: 
             "humanoid_incidents",
             "domestic_benchmarks",
             "driving_streets",
+            "aerial_delivery",
         ]
+        assert all(s["implemented"] for s in sv["scenarios"])
         # Verify exact canonical ABC News Australia URL correction (D3) & all arXiv links.
         c1_url = sim.case_view("humanoid_incidents", "case-1")["story"]["source_url"]
         assert c1_url == (
@@ -247,7 +280,25 @@ def test_clickable_primary_source_url_policy_and_zero_external_assets(tmp_path: 
         ):
             assert sim.case_view("driving_streets", cid)["story"]["source_url"] == expected
 
-        # Verify rapid cross-scene transitions 07 -> 01 -> 02 -> 03 -> 04 -> 05 -> 06 -> 07 -> 01
+        for cid, expected in (
+            (
+                "case-1",
+                "https://data.ntsb.gov/carol-repgen/api/Aviation/ReportMain/GenerateNewestReport/194250/pdf",
+            ),
+            (
+                "case-2",
+                "https://data.ntsb.gov/carol-repgen/api/Aviation/ReportMain/GenerateNewestReport/199746/pdf",
+            ),
+            (
+                "case-3",
+                "https://data.ntsb.gov/Docket/Document/docBLOB?FileExtension=pdf&FileName=NTSB+for+6120_Redacted-Rel.pdf&ID=18378426",
+            ),
+            ("case-4", "https://web.ntsb.gov/investigations/?ntsbnumber=CEN26LA245"),
+            ("case-5", "https://www.faa.gov/uas/advanced_operations/package_delivery_drone"),
+        ):
+            assert sim.case_view("aerial_delivery", cid)["story"]["source_url"] == expected
+
+        # Verify rapid cross-scene transitions across all 8 scenes (08 -> 01..07 -> 08 -> 01)
         defaults = {
             "workcell": "case-8",
             "amr_zone": "case-2",
@@ -256,18 +307,9 @@ def test_clickable_primary_source_url_policy_and_zero_external_assets(tmp_path: 
             "humanoid_incidents": "case-2",
             "domestic_benchmarks": "case-1",
             "driving_streets": "case-4",
+            "aerial_delivery": "case-3",
         }
-        seq = (
-            "driving_streets",
-            "workcell",
-            "amr_zone",
-            "vla_manipulation",
-            "mission_curation",
-            "humanoid_incidents",
-            "domestic_benchmarks",
-            "driving_streets",
-            "workcell",
-        )
+        seq = ("aerial_delivery", *ids, "workcell")
         for sid in seq:
             detail = sim.case_view(sid, defaults[sid])
             assert detail["scenario_id"] == sid and isinstance(detail["scene_state"], dict)

@@ -59,6 +59,21 @@ SOURCE_URLS: dict[tuple[str, str], str] = {
     ("driving_streets", "case-3"): "https://static.nhtsa.gov/odi/rcl/2024/RCLRPT-24E049-1733.PDF",
     ("driving_streets", "case-4"): "https://www.ntsb.gov/investigations/Pages/HWY26FH007.aspx",
     ("driving_streets", "case-5"): "https://www.ntsb.gov/investigations/Pages/HWY26FH008.aspx",
+    # Wave 2 — Scene 8: Aerial UAV / Commercial Delivery Drone Operations
+    (
+        "aerial_delivery",
+        "case-1",
+    ): "https://data.ntsb.gov/carol-repgen/api/Aviation/ReportMain/GenerateNewestReport/194250/pdf",
+    (
+        "aerial_delivery",
+        "case-2",
+    ): "https://data.ntsb.gov/carol-repgen/api/Aviation/ReportMain/GenerateNewestReport/199746/pdf",
+    (
+        "aerial_delivery",
+        "case-3",
+    ): "https://data.ntsb.gov/Docket/Document/docBLOB?FileExtension=pdf&FileName=NTSB+for+6120_Redacted-Rel.pdf&ID=18378426",
+    ("aerial_delivery", "case-4"): "https://web.ntsb.gov/investigations/?ntsbnumber=CEN26LA245",
+    ("aerial_delivery", "case-5"): "https://www.faa.gov/uas/advanced_operations/package_delivery_drone",
 }
 
 
@@ -68,6 +83,7 @@ NON_RECOVERABLE_CASES: frozenset[tuple[str, str]] = frozenset(
         ("workcell", "case-7"),  # Safety light-curtain mute bypass without physical key
         ("domestic_benchmarks", "case-1"),  # Pressurised aerosol canister on active burner
         ("driving_streets", "case-2"),  # Post-collision propulsion lockout (no immediate motion recovery)
+        ("aerial_delivery", "case-1"),  # Command-authority loss pending maintenance inspection
     }
 )
 

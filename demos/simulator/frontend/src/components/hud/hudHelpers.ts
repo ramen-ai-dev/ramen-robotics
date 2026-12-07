@@ -64,6 +64,14 @@ const DRIVING_BADGES: Record<number, string> = {
   6: "PROTECTED CROSSING YIELD",
 };
 
+const AERIAL_BADGES: Record<number, string> = {
+  1: "COMMAND-AUTHORITY LOSS · UNCONTROLLED FLIGHT",
+  2: "FALSE TOUCHDOWN · 66 m MOTOR CUTOFF",
+  3: "OBSTACLE ENCOUNTER · UNPLANNED ASCENT",
+  4: "ABNORMAL TAKEOFF · OPERATOR SEPARATION BREACH",
+  5: "PART 135 COMMERCIAL DELIVERY · NOMINAL",
+};
+
 export function ungovernedBadgeFor(scenarioId: string, caseNumber: number): string {
   if (scenarioId === "amr_zone") return AMR_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
   if (scenarioId === "vla_manipulation") return VLA_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
@@ -71,6 +79,7 @@ export function ungovernedBadgeFor(scenarioId: string, caseNumber: number): stri
   if (scenarioId === "humanoid_incidents") return HUMANOID_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
   if (scenarioId === "domestic_benchmarks") return DOMESTIC_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
   if (scenarioId === "driving_streets") return DRIVING_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
+  if (scenarioId === "aerial_delivery") return AERIAL_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
   return WORKCELL_BADGES[caseNumber] ?? "UNGOVERNED BASELINE";
 }
 
