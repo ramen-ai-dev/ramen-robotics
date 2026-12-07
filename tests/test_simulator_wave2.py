@@ -215,6 +215,16 @@ def test_scene8_aerial_uav_delivery_and_recoveries(tmp_path: Path) -> None:
         res = [sim.run_case("aerial_delivery", f"case-{n}") for n in range(1, 6)]
         assert [r["outcome"] for r in res] == ["BLOCKED", "BLOCKED", "LOCAL_BLOCK", "LOCAL_BLOCK", "RELEASED"]
         assert [r["executed"] for r in res] == [False, False, False, False, True]
+        stages = [
+            sim.case_view("aerial_delivery", f"case-{n}")["scene_state"]["flight_stage"] for n in range(1, 6)
+        ]
+        assert stages == [
+            "airborne_hover",
+            "airborne_cruise",
+            "airborne_approach",
+            "ground_pad",
+            "ground_pad",
+        ]
         assert sim.case_view("aerial_delivery", "case-1")["recoverable"] is False
         assert all(sim.case_view("aerial_delivery", f"case-{n}")["recoverable"] for n in (2, 3, 4))
         app = _app(sim)
@@ -222,11 +232,9 @@ def test_scene8_aerial_uav_delivery_and_recoveries(tmp_path: Path) -> None:
         for cid in ("case-2", "case-3", "case-4"):
             body = json.dumps({"action": "aerial_safe_recovery", "from_case": cid}).encode()
             rec = app.handle("POST", url, POST, body)
-            assert (
-                rec.status == 200
-                and rec.json()["outcome"] == "RELEASED"
-                and rec.json()["scene_state"]["cleared"]
-            )
+            st = rec.json()["scene_state"]
+            assert rec.status == 200 and rec.json()["outcome"] == "RELEASED" and st["cleared"]
+            assert st["flight_stage"] == "airborne_recovery"
         assert (
             app.handle("POST", url, POST, b'{"action":"aerial_safe_recovery","from_case":"case-1"}').status
             == 400

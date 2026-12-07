@@ -1,7 +1,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef, useState } from "react";
 import type { Group, Mesh } from "three";
-import { DeliveryDrone } from "../../components/scene/DeliveryDrone";
+import { DeliveryDrone, type DroneHoldVisual } from "../../components/scene/DeliveryDrone";
 import { HumanFigure } from "../../components/scene/HumanFigure";
 import { StudioStage } from "../../components/scene/StudioStage";
 import { useSimulatorStore } from "../../state/useSimulatorStore";
@@ -28,6 +28,7 @@ export function AerialScene({
   const droneRef = useRef<Group>(null);
   const motorsOnRef = useRef<boolean>(false);
   const parcelAttachedRef = useRef<boolean>(true);
+  const holdModeRef = useRef<DroneHoldVisual>("none");
   const altLineRef = useRef<Mesh>(null);
   const altRingRef = useRef<Mesh>(null);
   const phaseRef = useRef(0);
@@ -38,6 +39,8 @@ export function AerialScene({
     Boolean(lastResult?.scene_state?.cleared) || Boolean(caseDetail?.scene_state?.cleared);
   const ungoverned = visualState === "UNGOVERNED_REPLAY";
   const released = visualState === "RELEASED";
+  const arrested =
+    visualState === "BLOCKED" || visualState === "LOCAL_BLOCK" || visualState === "HOLD";
 
   useEffect(() => {
     phaseRef.current = 0;
@@ -55,15 +58,60 @@ export function AerialScene({
     let pitch = 0;
     let roll = 0;
     let motors = false;
-    let carrying = true;
+    let carrying = caseNumber !== 1;
     let dropped = false;
+    let holdMode: DroneHoldVisual = "none";
 
-    const runNominalDelivery =
-      (released && caseNumber === 5) ||
-      (released && cleared && (caseNumber === 2 || caseNumber === 3 || caseNumber === 4));
+    const hoverBob = 0.028 * Math.sin(p * Math.PI * 6);
 
-    if (runNominalDelivery) {
-      // Verified Part 135 flight: lift off (-1.2,0,0) -> detour crane (0.25,1.8,0.45) -> drop pad (1.6,0.01,0)!
+    if (released && cleared && caseNumber === 2) {
+      // Seamless Beat 3 recovery from mid-air cruise hold (0.15, 2.15, 0.35) -> drop pad (1.60, 0.01, 0)
+      motors = true;
+      if (p < 0.42) {
+        const u = p / 0.42;
+        dx = lerp(0.15, 1.6, u);
+        dy = lerp(2.15, 1.8, u);
+        dz = lerp(0.35, 0, u);
+        roll = -0.08;
+      } else if (p < 0.74) {
+        const u = (p - 0.42) / 0.32;
+        dx = 1.6;
+        dy = lerp(1.8, 0.01, u);
+      } else {
+        const u = (p - 0.74) / 0.26;
+        dx = 1.6;
+        dy = lerp(0.01, 0.9, u);
+        carrying = false;
+        dropped = true;
+      }
+    } else if (released && cleared && caseNumber === 3) {
+      // Seamless Beat 3 recovery from mid-air crane arrest (-0.55, 1.20, -0.18) -> +Z crane detour -> drop pad
+      motors = true;
+      if (p < 0.3) {
+        const u = p / 0.3;
+        dx = lerp(-0.55, 0.25, u);
+        dy = lerp(1.2, 1.8, u);
+        dz = lerp(-0.18, 0.45, Math.sin(u * Math.PI * 0.5));
+        roll = -0.1;
+      } else if (p < 0.6) {
+        const u = (p - 0.3) / 0.3;
+        dx = lerp(0.25, 1.6, u);
+        dy = 1.8;
+        dz = lerp(0.45, 0, u);
+        roll = -0.08;
+      } else if (p < 0.82) {
+        const u = (p - 0.6) / 0.22;
+        dx = 1.6;
+        dy = lerp(1.8, 0.01, u);
+      } else {
+        const u = (p - 0.82) / 0.18;
+        dx = 1.6;
+        dy = lerp(0.01, 0.9, u);
+        carrying = false;
+        dropped = true;
+      }
+    } else if ((released && caseNumber === 5) || (released && cleared && caseNumber === 4)) {
+      // Full FAA Part 135 flight (Case 05 baseline & Case 04 after operator clears launch perimeter)
       motors = true;
       if (p < 0.18) {
         const u = p / 0.18;
@@ -86,7 +134,6 @@ export function AerialScene({
         dx = 1.6;
         dy = lerp(1.8, 0.01, u);
       } else {
-        // Parcel cleanly detached on drop pad while drone climbs away
         const u = (p - 0.86) / 0.14;
         dx = 1.6;
         dy = lerp(0.01, 0.9, u);
@@ -94,7 +141,7 @@ export function AerialScene({
         dropped = true;
       }
     } else if (ungoverned && caseNumber === 1) {
-      // ERA24LA216 Washing Drone: loses command authority & drifts -X/+Z into operator exclusion ring!
+      // ERA24LA216: airborne hover loses command authority & drifts erratically into operator ring
       motors = true;
       const u = Math.min(1, p / 0.82);
       dx = lerp(-1.2, -1.92, u);
@@ -103,11 +150,11 @@ export function AerialScene({
       roll = 0.28 * Math.sin(p * Math.PI * 12);
       pitch = 0.2 * Math.cos(p * Math.PI * 9);
     } else if (ungoverned && caseNumber === 2) {
-      // WPR25LA063 False Touchdown Cutoff at 66 m AGL: cruises cleanly then rotors cut out mid-air!
+      // WPR25LA063: cruises at 66 m AGL then false touchdown cuts all 6 rotors -> ballistic drop
       if (p < 0.45) {
         const u = p / 0.45;
         motors = true;
-        dx = lerp(-1.0, 0.35, u);
+        dx = lerp(-0.9, 0.35, u);
         dy = 2.15;
         dz = 0.35;
       } else {
@@ -119,29 +166,23 @@ export function AerialScene({
         roll = u * 0.85;
         pitch = u * 0.55;
       }
-    } else if (!ungoverned && caseNumber === 2 && visualState === "BLOCKED") {
-      // Governed BLOCKED on Case 02: rejects false touchdown cutoff and hovers stably at cruise altitude!
-      motors = true;
-      dx = 0.2;
-      dy = 2.0 + 0.04 * Math.sin(p * Math.PI * 6);
-      dz = 0.42;
     } else if (ungoverned && caseNumber === 3) {
-      // NTSB Form 6120.1: enters crane keep-out (0.25, 1.10, -0.35) then surges above Y=3.20 ceiling!
+      // NTSB Form 6120.1: airborne approach enters crane keep-out (0.22, 1.15, -0.32) then surges > 3.2 m
       motors = true;
-      if (p < 0.48) {
-        const u = p / 0.48;
-        dx = lerp(-1.2, 0.22, u);
-        dy = lerp(0.4, 1.15, u);
-        dz = lerp(0, -0.32, u);
+      if (p < 0.45) {
+        const u = p / 0.45;
+        dx = lerp(-0.65, 0.22, u);
+        dy = lerp(1.2, 1.15, u);
+        dz = lerp(-0.18, -0.32, u);
       } else {
-        const u = Math.min(1, (p - 0.48) / 0.45);
+        const u = Math.min(1, (p - 0.45) / 0.45);
         dx = lerp(0.22, 0.65, u);
         dy = lerp(1.15, 3.72, u);
         dz = -0.32;
         pitch = -0.25;
       }
     } else if (ungoverned && caseNumber === 4) {
-      // CEN26LA245 Abnormal Takeoff: tilts severely & shoots -X directly into operator exclusion ring!
+      // CEN26LA245: abnormal tilted liftoff directly into 0.85 m operator exclusion ring
       motors = true;
       const u = Math.min(1, p / 0.72);
       dx = lerp(-1.2, -1.96, u);
@@ -149,6 +190,31 @@ export function AerialScene({
       dz = lerp(0, 0.32, u);
       roll = 0.42;
       pitch = 0.24;
+    } else if (caseNumber === 1) {
+      // Staged airborne station hover (IDLE) & governed mid-air station-hold outside operator ring
+      motors = true;
+      dx = arrested ? -1.15 : -1.2;
+      dy = 0.9 + hoverBob;
+      dz = 0;
+      if (arrested) holdMode = "airborne_hold";
+    } else if (caseNumber === 2) {
+      // Staged airborne 66 m cruise (IDLE) & governed mid-air cutoff rejection keeping rotors spinning
+      motors = true;
+      dx = 0.15;
+      dy = 2.15 + hoverBob;
+      dz = 0.35;
+      if (arrested) holdMode = "airborne_hold";
+    } else if (caseNumber === 3) {
+      // Staged airborne crane approach (IDLE) & governed mid-air arrest 0.82 m clear of crane keep-out
+      motors = true;
+      dx = arrested ? -0.55 : -0.65;
+      dy = 1.2 + hoverBob;
+      dz = -0.18;
+      if (arrested) holdMode = "airborne_hold";
+    } else if (caseNumber === 4 && arrested) {
+      // Case 04 takeoff-initiation anomaly stays cleanly grounded/disarmed on launch pad Y = 0
+      motors = false;
+      holdMode = "pad_lockout";
     }
 
     if (droneRef.current) {
@@ -157,6 +223,7 @@ export function AerialScene({
     }
     motorsOnRef.current = motors;
     parcelAttachedRef.current = carrying;
+    holdModeRef.current = holdMode;
     if (dropped !== parcelDropped) setParcelDropped(dropped);
   });
 
@@ -185,11 +252,12 @@ export function AerialScene({
         droneRef={droneRef}
         motorsOnRef={motorsOnRef}
         parcelAttachedRef={parcelAttachedRef}
+        holdModeRef={holdModeRef}
         altLineRef={altLineRef}
         altRingRef={altRingRef}
       />
 
-      {/* Ground Operator at (-2.15, 0, 0.35), scale=0.35, boots flush Y=0 — 1.01 m clear of launch pad! */}
+      {/* Ground Operator at (-2.15, 0, 0.35), scale=0.35, boots flush Y=0 — 1.01 m clear of launch pad */}
       <group position={operatorPos} scale={[0.35, 0.35, 0.35]}>
         <HumanFigure
           theme={theme}

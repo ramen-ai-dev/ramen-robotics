@@ -4,12 +4,15 @@ import type { Group, Mesh } from "three";
 import type { VisualGateState } from "../../api/types";
 import type { ThemeMode } from "../../state/useSimulatorStore";
 
+export type DroneHoldVisual = "none" | "airborne_hold" | "pad_lockout";
+
 interface DeliveryDroneProps {
   theme: ThemeMode;
   visualState: VisualGateState;
   droneRef: RefObject<Group>;
   motorsOnRef: RefObject<boolean>;
   parcelAttachedRef: RefObject<boolean>;
+  holdModeRef: RefObject<DroneHoldVisual>;
   altLineRef: RefObject<Mesh>;
   altRingRef: RefObject<Mesh>;
   initialPosition?: [number, number, number];
@@ -48,12 +51,16 @@ export function DeliveryDrone({
   droneRef,
   motorsOnRef,
   parcelAttachedRef,
+  holdModeRef,
   altLineRef,
   altRingRef,
   initialPosition = [-1.2, 0, 0],
 }: DeliveryDroneProps) {
   const rotorRefs = useRef<(Group | null)[]>([]);
   const attachedParcelRef = useRef<Group>(null);
+  const airborneHaloRef = useRef<Group>(null);
+  const padLockoutRef = useRef<Mesh>(null);
+  const pulseRef = useRef(0);
 
   const light = theme === "light";
   const accent = (light ? ACCENT_LIGHT : ACCENT_DARK)[visualState];
@@ -62,6 +69,8 @@ export function DeliveryDrone({
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
+    pulseRef.current += dt * 4.5;
+    const pulse = 1 + 0.06 * Math.sin(pulseRef.current);
     const spin = motorsOnRef.current ? dt * 34 : 0;
     for (let i = 0; i < rotorRefs.current.length; i += 1) {
       const r = rotorRefs.current[i];
@@ -69,6 +78,15 @@ export function DeliveryDrone({
     }
     if (attachedParcelRef.current) {
       attachedParcelRef.current.visible = Boolean(parcelAttachedRef.current);
+    }
+    const holdMode = holdModeRef.current ?? "none";
+    if (airborneHaloRef.current) {
+      airborneHaloRef.current.visible = holdMode === "airborne_hold";
+      airborneHaloRef.current.scale.set(pulse, 1, pulse);
+    }
+    if (padLockoutRef.current) {
+      padLockoutRef.current.visible = holdMode === "pad_lockout";
+      padLockoutRef.current.scale.set(pulse, pulse, 1);
     }
     if (droneRef.current && altLineRef.current && altRingRef.current) {
       const { x, y, z } = droneRef.current.position;
@@ -78,6 +96,7 @@ export function DeliveryDrone({
       altLineRef.current.visible = y > 0.05;
       altRingRef.current.position.set(x, 0.014, z);
       altRingRef.current.visible = y > 0.05;
+      if (padLockoutRef.current) padLockoutRef.current.position.set(x, 0.018, z);
     }
   });
 
@@ -92,8 +111,24 @@ export function DeliveryDrone({
         <ringGeometry args={[0.14, 0.18, 24]} />
         <meshBasicMaterial color={accent} transparent opacity={0.55} />
       </mesh>
+      {/* Pulsing red ground lockout ring for Case 04 governed takeoff arrest */}
+      <mesh ref={padLockoutRef} position={[-1.2, 0.018, 0]} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+        <ringGeometry args={[0.42, 0.51, 32]} />
+        <meshBasicMaterial color="#DC2626" transparent opacity={0.78} side={2} />
+      </mesh>
 
       <group ref={droneRef} position={initialPosition}>
+        {/* Stabilised mid-air arrest halo (Cases 01-03 governed hover hold) */}
+        <group ref={airborneHaloRef} position={[0, 0.16, 0]} visible={false}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.31, 0.36, 32]} />
+            <meshBasicMaterial color={accent} transparent opacity={0.72} side={2} />
+          </mesh>
+          <mesh position={[0, -0.07, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.25, 0.28, 28]} />
+            <meshBasicMaterial color="#059669" transparent opacity={0.55} side={2} />
+          </mesh>
+        </group>
         {/* Dual tubular landing skids — bottom flush at Y = 0.00 */}
         {[-0.12, 0.12].map((sz) => (
           <group key={sz} position={[0, 0, sz]}>
