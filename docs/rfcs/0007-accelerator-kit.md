@@ -59,7 +59,7 @@ The memory service applies vector index changes asynchronously, so a lesson that
 can be missing from semantic recall for a while. Exact recall is served from the database and is
 immediate, which makes it useless as a check of the index.
 ```python
-wait_for_vectorize(memory, seed, *, sub_tenant_id, min_score=0.75, settle_s=30, interval_s=30, max_probes=4)
+wait_for_vectorize(memory, seed, *, sub_tenant_id, min_score=0.75, settle_s=3, interval_s=10, max_probes=4)
 ```
 The probe waits `settle_s`, then recalls a copy of the seed whose last word is replaced. The changed
 description misses the exact lookup, so a semantic hit at or above `min_score` proves the index

@@ -92,8 +92,8 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         default=MAX_CALLS,
         help=f"hard cap on live requests (default {MAX_CALLS})",
     )
-    parser.add_argument("--settle", type=float, default=30.0, help="seconds before the first readiness probe")
-    parser.add_argument("--probe-interval", type=float, default=30.0, help="seconds between readiness probes")
+    parser.add_argument("--settle", type=float, default=3.0, help="seconds before the first readiness probe")
+    parser.add_argument("--probe-interval", type=float, default=10.0, help="seconds between readiness probes")
     parser.add_argument("--max-probes", type=int, default=4, help="readiness probes before the run stops")
     parser.add_argument(
         "--min-interval", type=float, default=2.0, help="seconds between requests (default 2.0)"

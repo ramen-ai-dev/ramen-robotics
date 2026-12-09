@@ -53,7 +53,7 @@ def test_a_visible_index_is_ready_after_the_settle_and_one_probe() -> None:
     result = probe(rig, clock)
     assert (result.ready, result.probes, result.tier) == (True, 1, "semantic")
     assert result.score is not None and result.score >= 0.75 and result.lesson_id
-    assert clock.slept == [30.0] and result.waited_s == 30.0
+    assert clock.slept == [3.0] and result.waited_s == 3.0
     assert rig.budget.counts["recall"] - before == 1
 
 
@@ -61,7 +61,7 @@ def test_probes_are_spaced_until_the_index_catches_up() -> None:
     rig, clock = seeded(blind=2)
     result = probe(rig, clock)
     assert (result.ready, result.probes) == (True, 3)
-    assert clock.slept == [30.0, 30.0, 30.0] and result.waited_s == 90.0
+    assert clock.slept == [3.0, 10.0, 10.0] and result.waited_s == 23.0
 
 
 def test_the_probe_stops_after_the_limit_and_reports_not_ready() -> None:
@@ -70,7 +70,7 @@ def test_the_probe_stops_after_the_limit_and_reports_not_ready() -> None:
     result = probe(rig, clock, max_probes=4)
     assert (result.ready, result.probes, result.score, result.tier) == (False, 4, None, None)
     assert rig.budget.counts["recall"] - before == 4
-    assert clock.slept == [30.0, 30.0, 30.0, 30.0] and result.waited_s == 120.0
+    assert clock.slept == [3.0, 10.0, 10.0, 10.0] and result.waited_s == 33.0
 
 
 def test_a_hit_below_the_floor_is_not_ready() -> None:
