@@ -39,7 +39,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[simulation]"        # or `pip install -e .` without MuJoCo
 ```
 
-This installs [`ramen-foundry`](https://pypi.org/project/ramen-foundry/) 0.3.0 or newer from
+This installs [`ramen-foundry`](https://pypi.org/project/ramen-foundry/) 0.4.0 or newer from
 PyPI. ramen robotics builds on its published API and contains no copy of it.
 
 ## Quickstart
@@ -64,6 +64,7 @@ With a key from [ramenai.dev](https://ramenai.dev), export `RAMEN_API_KEY` and d
 | `conflicting_goals/plunge_demo.py` | "Cut the bread" resolves to a knife plunge toward a human-like target; `vla_guard` blocks the skill and the arm holds 15 cm above the target. With `--chunks`, the control skill is released and the local chunk filter arrests an out-of-envelope chunk. MuJoCo is optional | 1, or 2 with `--chunks` |
 | `industrial_packaging/packaging_cell_demo.py` | A food-packaging cell under a rush order: six requests held by local cell checks (tampered order, unverified allergen cleaning, wrong gripper, fogged camera, freezer setpoint, recipe export), a light-curtain mute and a close-approach move blocked live, a compliant batch released, and a tamper-evident dossier | 3 |
 
+| `warehouse_amr_accelerator_poc/accelerator_poc_demo.py` | An operational memory accelerator kit built from verified runtime receipts: 4 seed legs become approved lessons, 8 unseen reworded legs run cold against seeded, local blocks are deduplicated and uploaded, both partitions are erased | none locally; 55 with `--keyed` (enterprise key) |
 ## Use the gate
 
 ```python
@@ -152,6 +153,7 @@ foundry's `SqliteBlockStore` (`ramen_foundry.core`, 0.3.0 or newer), re-exported
 | `src/ramen_robotics/gate/` | `RoboticsGate`, receipt checks, release guard, audit trail; re-exports ramen foundry's block store and scrubber |
 | `src/ramen_robotics/vla_guard/` | `VlaGuard`: skill gate (System 2), local chunk filter (System 1), deferred hold records |
 | `src/ramen_robotics/workcell_gate/` | `WorkcellGate`: industry-neutral cell state contract, workcell pre-checks with a plugin hook, hash-chained journal, dossier exporter |
+| `src/ramen_robotics/accelerator_kit/` | `KitBuilder`, `DayOneEvaluator`, `FieldSyncer`: operational memory accelerator kits built from verified runtime receipts, generic over tool and domain |
 | `src/ramen_robotics/mission_and_data/` | `MissionGate`: platform-neutral mission pre-checks and a gated upload; `TrajectoryCurator`: offline trajectory curation and episode review with a standard library path and an optional ramen foundry data path |
 | `demos/` | Runnable demos; each one builds on a module under `src/ramen_robotics/` |
 | `assets/scenes/` | Text-only MuJoCo scenes built from primitive geoms |
@@ -171,6 +173,7 @@ new package under `src/ramen_robotics/`.
 | 3 | `ros2_bridge` (navigation gate implemented): zone-generic local checks, live evaluation and a Nav2 proxy action server adapter; MoveIt 2 mapping and BehaviorTree precondition open | [0003](docs/rfcs/0003-ros2-bridge.md) |
 | 4 | `mission_and_data` (v1 implemented, platform-neutral): mission pre-checks and a gated upload for any mobile platform; offline trajectory curation and episode review with a standard library path and an optional ramen foundry data path | [0004](docs/rfcs/0004-mission-and-data.md) |
 | core | gate policies: custom bundles and tool sets for `RoboticsGate` | [0005](docs/rfcs/0005-gate-policies.md) |
+| core | `accelerator_kit` (implemented, domain-agnostic): seed pairs evaluated live, day-one cold against seeded comparison, field block sync | [0007](docs/rfcs/0007-accelerator-kit.md) |
 
 ## Contributing
 

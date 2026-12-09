@@ -22,7 +22,7 @@ copies are gone and `ramen_robotics.gate` re-exports the public names:
 
 `from ramen_foundry.core import scrub` returns the module, so the function comes from the
 submodule. `.github/scripts/check_hygiene.py` fails on any re-definition of these symbols in this
-repository. The pin is `ramen-foundry>=0.3.0,<0.4`.
+repository. The pin is `ramen-foundry>=0.4.0,<0.5`.
 
 What stays here is the gate's side only: `gate/block_hooks.py` decides which dispatch outcome
 becomes which store write (`pending_block`) and records a layer 1 candidate for several findings

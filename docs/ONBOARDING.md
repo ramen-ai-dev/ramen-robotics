@@ -2,7 +2,7 @@
 
 A step-by-step guide for robotics engineers and the coding agents working with them (Cursor,
 Claude Code, Kiro or similar). Every class, field, outcome and flag below exists in ramen
-robotics 0.1.0 on ramen foundry 0.3.0 or newer. An agent can follow the sections in order.
+robotics 0.1.0 on ramen foundry 0.4.0 or newer. An agent can follow the sections in order.
 
 ## 0. Rules for coding agents
 
@@ -30,7 +30,7 @@ python -c "import ramen_robotics, ramen_foundry; print(ramen_robotics.__version_
 
 | Extra | Adds |
 |---|---|
-| none | `ramen-foundry>=0.3.0,<0.4`, `ramen-ai-core>=0.3.5,<0.5` |
+| none | `ramen-foundry>=0.4.0,<0.5`, `ramen-ai-core>=0.3.6,<0.5` |
 | `simulation` | `ramen-foundry[simulation]` (MuJoCo 3.13.0, imageio, pillow) |
 | `data` | `ramen-foundry[data]` (pandas, for the ramen foundry backend of episode curation; the standard library path needs no extra) |
 | `dev` | pytest, ruff, mypy |
