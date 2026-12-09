@@ -17,6 +17,8 @@ from .ports import MemoryPort
 
 __all__ = ["EraseOutcome", "FieldSyncer", "SyncResult"]
 
+ABSENT_CODE = "SUB_TENANT_NOT_FOUND"
+
 
 @dataclass(frozen=True)
 class SyncResult:
@@ -41,6 +43,7 @@ class EraseOutcome:
     erased: bool
     lessons_removed: int = 0
     error: str | None = None
+    already_absent: bool = False
 
 
 class FieldSyncer:
@@ -69,12 +72,19 @@ class FieldSyncer:
         )
 
     def erase(self, sub_tenant_ids: Sequence[str]) -> tuple[EraseOutcome, ...]:
-        """Erase each partition, in order. One failure does not stop the others."""
+        """Erase each partition, in order. One failure does not stop the others.
+
+        A partition that was never written to does not exist. The service answers
+        ``SUB_TENANT_NOT_FOUND``, which counts as erased with nothing removed.
+        """
         outcomes: list[EraseOutcome] = []
         for sub_tenant_id in sub_tenant_ids:
             try:
                 result = self._memory.erase_sub_tenant(sub_tenant_id)
                 outcomes.append(EraseOutcome(sub_tenant_id, True, int(result.get("lessons_removed", 0))))
             except Exception as error:  # report it and keep erasing the rest
-                outcomes.append(EraseOutcome(sub_tenant_id, False, error=type(error).__name__))
+                if getattr(error, "code", None) == ABSENT_CODE:  # never written to, so nothing to erase
+                    outcomes.append(EraseOutcome(sub_tenant_id, True, already_absent=True))
+                else:
+                    outcomes.append(EraseOutcome(sub_tenant_id, False, error=type(error).__name__))
         return tuple(outcomes)

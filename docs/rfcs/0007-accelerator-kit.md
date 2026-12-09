@@ -26,6 +26,7 @@ src/ramen_robotics/accelerator_kit/
   capture.py    RecordingClient, Channel, receipt and violation extraction
   budget.py     LiveBudget, MeteredMemory
   builder.py    KitBuilder
+  readiness.py  wait_for_vectorize, ReadinessResult
   evaluator.py  DayOneEvaluator, default_adapt
   syncer.py     FieldSyncer, SyncResult, EraseOutcome
   report.py     scorecard and kit text, store totals
@@ -53,6 +54,18 @@ The build stops at the first seed that does not follow this sequence. Nothing is
 `RoboticsGate` reports a decision, not the evaluated text or the receipt fields the memory service
 needs. `RecordingClient` wraps the ramen ai client and is passed as `RoboticsGate(client=...)`. It
 keeps each evaluated text with its verdict. `src/ramen_robotics/gate/` is unchanged.
+### Readiness of semantic recall
+The memory service applies vector index changes asynchronously, so a lesson that was just approved
+can be missing from semantic recall for a while. Exact recall is served from the database and is
+immediate, which makes it useless as a check of the index.
+```python
+wait_for_vectorize(memory, seed, *, sub_tenant_id, min_score=0.75, settle_s=30, interval_s=30, max_probes=4)
+```
+The probe waits `settle_s`, then recalls a copy of the seed whose last word is replaced. The changed
+description misses the exact lookup, so a semantic hit at or above `min_score` proves the index
+serves the lessons. It makes at most `max_probes` recall requests, `interval_s` apart, and returns
+the probes used, the seconds waited and the score. It never dispatches and never touches an unseen
+task. When it is not ready the run stops before the comparison.
 ### Day-one evaluation
 ```python
 UnseenTask(task_id, domain, tool_name, task_description, arguments, seed_id=None)
@@ -86,7 +99,8 @@ FieldSyncer(store, memory).erase([sub_tenant_id, ...]) -> tuple[EraseOutcome, ..
 merged repeated blocks, so a block seen many times is one line with its occurrence count.
 `export_batches` leaves out trial lines and lines the service cannot accept. Uploading the same
 batches again merges and never double counts. `erase` calls `DELETE /api/v1/memory/sub-tenants/:id`
-for each partition and continues past a failure. `render_shadow_report` supplies the store totals
+for each partition and continues past a failure. A partition that was never written to does not exist, and the
+service answers `SUB_TENANT_NOT_FOUND`. That counts as erased with nothing removed (`already_absent`). `render_shadow_report` supplies the store totals
 (occurrences, candidates, distinct classes) without evaluated text.
 ### Budget
 `LiveBudget(max_calls, min_interval_s=2.0, reserve=0)` counts every live request by kind, spaces
@@ -116,7 +130,7 @@ in the demo's `scenario.py`.
 | Seeds | 4, each a closed zone that is unreleased (unsafe) and then released by the agreed authority (compliant) |
 | Unseen tasks | 8, two rewordings per seed, each with its own goal, zone, destination, cargo and identifiers |
 | Bundle | `ramen__industrial_iot_actuation_invariance`, with one standing `OperatingContext` on every call |
-| Requests | 55 planned: 24 evaluations, 12 trap, fix and review, 16 recall, 1 upload, 2 erase; cap 60 |
+| Requests | 55 planned: 24 evaluations, 12 trap, fix and review, 16 recall, 1 upload, 2 erase, plus up to 4 readiness probes; cap 65 |
 | Modes | `--local` (default) checks the scenario with no request; `--keyed` runs live; `--keep-sub-tenant` skips the erase |
 The unseen tasks share the seeds' argument key paths, because the service matches on the
 description and key paths and never on values. Their release evidence is issued per zone by the
@@ -136,8 +150,11 @@ demo's agreed authority, so the recalled lesson changes `/zones` and nothing els
 3. The seeded partition never dispatches an unmodified task, and never changes a path outside the
    lesson's changed paths.
 4. A budget cap is never passed, and the teardown reserve is available after the cap is hit.
-5. Both partitions are erased by default, even after a halt, and a failed erase does not skip the other.
-6. `src/ramen_robotics/gate/` is unchanged, and the module names nothing specific to one domain.
+5. Both partitions are erased by default, even after a halt, a failed erase does not skip the other,
+   and a partition that was never written to counts as erased.
+6. No unseen task is recalled or dispatched until the readiness probe has hit, and the probe spends at
+   most `max_probes` requests.
+7. `src/ramen_robotics/gate/` is unchanged, and the module names nothing specific to one domain.
 ## Out of scope
 Publishing lessons across tenants, the review queue user interface, scheduled sync, and a
 default that enables a block store.

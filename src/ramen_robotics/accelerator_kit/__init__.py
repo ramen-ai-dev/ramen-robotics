@@ -23,6 +23,7 @@ from .model import (
 )
 from .paths import argument_paths, compute_delta, merge_changed_paths
 from .ports import GatePort, MemoryPort
+from .readiness import ReadinessResult, perturbed_description, wait_for_vectorize
 from .report import format_kit, format_scorecard, store_totals
 from .syncer import EraseOutcome, FieldSyncer, SyncResult
 
@@ -44,6 +45,7 @@ __all__ = [
     "LiveBudget",
     "MemoryPort",
     "MeteredMemory",
+    "ReadinessResult",
     "RecordingClient",
     "SeedOutcome",
     "SeedPair",
@@ -57,5 +59,7 @@ __all__ = [
     "format_scorecard",
     "lesson_paths",
     "merge_changed_paths",
+    "perturbed_description",
     "store_totals",
+    "wait_for_vectorize",
 ]

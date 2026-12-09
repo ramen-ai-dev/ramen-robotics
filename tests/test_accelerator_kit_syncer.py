@@ -69,7 +69,9 @@ def test_erase_removes_both_partitions_and_reports_each(tmp_path: Path) -> None:
         syncer.sync("seeded")
         outcomes = syncer.erase(["cold", "seeded"])
     assert [(item.sub_tenant_id, item.erased) for item in outcomes] == [("cold", True), ("seeded", True)]
-    assert rig.server.erased == ["cold", "seeded"]
+    assert [item.already_absent for item in outcomes] == [True, False]  # cold was never written to
+    assert outcomes[0].lessons_removed == 0 and outcomes[0].error is None
+    assert rig.server.erased == ["seeded"]
     assert rig.server.candidates == {}
     assert rig.budget.counts["erase"] == 2
 
@@ -99,3 +101,26 @@ def test_one_failed_erase_does_not_stop_the_other(tmp_path: Path) -> None:
         outcomes = syncer.erase(["cold", "seeded"])
     assert [(item.erased, item.error) for item in outcomes] == [(False, "RuntimeError"), (True, None)]
     assert outcomes[1].lessons_removed == 2
+
+
+def test_a_partition_that_was_never_written_is_already_erased(tmp_path: Path) -> None:
+    rig = Rig()
+    with store_at(tmp_path) as store:
+        (outcome,) = FieldSyncer(store, rig.memory).erase(["never-written"])
+    assert (outcome.erased, outcome.already_absent, outcome.lessons_removed, outcome.error) == (
+        True,
+        True,
+        0,
+        None,
+    )
+    assert rig.server.calls == [("DELETE", "sub-tenants/never-written", None)]
+
+
+def test_any_other_erase_error_is_still_a_failure(tmp_path: Path) -> None:
+    class Denied:
+        def erase_sub_tenant(self, sub_tenant_id: str) -> Mapping[str, Any]:
+            raise PermissionError("denied")
+
+    with store_at(tmp_path) as store:
+        (outcome,) = FieldSyncer(store, Denied()).erase(["x"])  # type: ignore[arg-type]
+    assert (outcome.erased, outcome.error) == (False, "PermissionError")

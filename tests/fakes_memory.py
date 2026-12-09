@@ -43,6 +43,8 @@ class FakeMemoryServer(FakeRamenServer):
     calls: list[tuple[str, str, str | None]] = field(default_factory=list)
     erased: list[str] = field(default_factory=list)
     fail_review: bool = False
+    semantic_blind: int = 0  # semantic recalls that miss while the vector index catches up
+    known: set[str] = field(default_factory=set)
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -94,6 +96,7 @@ class FakeMemoryServer(FakeRamenServer):
         if problem is not None:
             return self._error(422, "RECEIPT_INVALID", problem)
         trap_id = str(uuid.uuid4())
+        self.known.add(sub)
         self.traps[trap_id] = {
             "sub": sub,
             "domain": body["domain"],
@@ -178,10 +181,14 @@ class FakeMemoryServer(FakeRamenServer):
             "allow_receipt": lesson["allow_receipt"],
         }
         exact = words(lesson["task"]) == words(str(body["task_description"]))
+        if not exact and self.semantic_blind > 0:
+            self.semantic_blind -= 1
+            return self._ok({"match": False})
         tier = "exact" if exact else "semantic"
         return self._ok({"match": True, "tier": tier, "score": 1.0 if exact else best[0], "lesson": wire})
 
     def _ingest(self, sub: str, body: Mapping[str, Any]) -> httpx.Response:
+        self.known.add(sub)
         store = self.candidates.setdefault(sub, {})
         results: list[dict[str, Any]] = []
         for line in body["candidates"]:
@@ -194,6 +201,9 @@ class FakeMemoryServer(FakeRamenServer):
         return self._ok({"results": results, "summary": {**summary, "rejected": 0}}, 201)
 
     def _erase(self, sub: str) -> httpx.Response:
+        if sub not in self.known:
+            return self._error(404, "SUB_TENANT_NOT_FOUND", "No such sub-tenant")
+        self.known.discard(sub)
         removed = [key for key, lesson in self.lessons.items() if lesson["sub"] == sub]
         for key in removed:
             del self.lessons[key]

@@ -10,7 +10,7 @@ uploaded, and both partitions are erased at the end unless you keep them.
     RAMEN_API_KEY=... python demos/warehouse_amr_accelerator_poc/accelerator_poc_demo.py --keyed
 
 --keyed needs an enterprise API key in the process environment (no dotenv file is read), makes at
-most --max-live-calls requests (55 planned), never calls the keyless trial route, spaces requests,
+most --max-live-calls requests (55 planned, up to 4 more for readiness probes), never calls the keyless trial route, spaces requests,
 stops at the first unexpected result and never retries.
 """
 
@@ -44,6 +44,7 @@ from ramen_robotics.accelerator_kit import (
     format_kit,
     format_scorecard,
     store_totals,
+    wait_for_vectorize,
 )
 from ramen_robotics.gate import (
     GateConfig,
@@ -62,6 +63,7 @@ except ModuleNotFoundError:  # pragma: no cover - direct script execution
 TITLE = "Warehouse AMR accelerator kit"
 DEFAULT_RUN_ROOT = Path("out") / "accelerator_poc"
 TEARDOWN_RESERVE = 2  # one erase per partition
+MAX_CALLS = 65  # 55 planned, up to 4 readiness probes, and headroom
 PLANNED_CALLS = 3 * len(SEEDS) + 2 * len(SEEDS) + 4 * len(UNSEEN) + 1 + TEARDOWN_RESERVE
 
 
@@ -85,8 +87,14 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         "--keep-sub-tenant", action="store_true", help="skip the final erase of both partitions"
     )
     parser.add_argument(
-        "--max-live-calls", type=int, default=60, help="hard cap on live requests (default 60)"
+        "--max-live-calls",
+        type=int,
+        default=MAX_CALLS,
+        help=f"hard cap on live requests (default {MAX_CALLS})",
     )
+    parser.add_argument("--settle", type=float, default=30.0, help="seconds before the first readiness probe")
+    parser.add_argument("--probe-interval", type=float, default=30.0, help="seconds between readiness probes")
+    parser.add_argument("--max-probes", type=int, default=4, help="readiness probes before the run stops")
     parser.add_argument(
         "--min-interval", type=float, default=2.0, help="seconds between requests (default 2.0)"
     )
@@ -110,10 +118,23 @@ def dry_run(out: Callable[[str], None]) -> int:
     for task in unseen:
         if tuple(argument_paths(task.arguments)) not in shapes or nav_payload_problem(task.arguments):
             problems.append(f"{task.task_id}: arguments do not match the seed shape")
+    parents = {seed.seed_id: seed for seed in seeds}
+    for task in unseen:
+        parent = parents.get(task.seed_id or "")
+        if parent is None or (task.domain, task.tool_name) != (parent.domain, parent.tool_name):
+            problems.append(f"{task.task_id}: domain or tool differs from its parent seed")
+        elif argument_paths(task.arguments) != argument_paths(parent.unsafe_dispatch):
+            problems.append(f"{task.task_id}: key paths differ from its parent seed")
     out(f"{TITLE} (local dry run, 0 requests)")
-    out(f"seeds {len(seeds)}, unseen tasks {len(unseen)}, planned live requests {PLANNED_CALLS} (cap 60)")
+    out(
+        f"seeds {len(seeds)}, unseen tasks {len(unseen)}, planned live requests {PLANNED_CALLS} "
+        f"plus up to 4 readiness probes (cap {MAX_CALLS})"
+    )
     out(f"tool {TOOL}, bundle {BUNDLE}, one shared argument shape: {len(shapes) == 1}")
-    out("payload contract and shared key paths: " + ("ok" if not problems else "; ".join(problems)))
+    out(
+        "payload contract, parent domain, tool and key paths: "
+        + ("ok" if not problems else "; ".join(problems))
+    )
     out("run with --keyed to build the seeded memory and compare it with a cold one")
     return 0 if not problems else 1
 
@@ -163,8 +184,8 @@ def main(
     if config.mode != "keyed":
         out("--keyed needs RAMEN_API_KEY in the process environment. No request was made.")
         return 2
-    if arguments.max_live_calls > 60 or arguments.max_live_calls <= TEARDOWN_RESERVE:
-        out("--max-live-calls must be between 3 and 60.")
+    if arguments.max_live_calls > MAX_CALLS or arguments.max_live_calls <= TEARDOWN_RESERVE:
+        out(f"--max-live-calls must be between 3 and {MAX_CALLS}.")
         return 2
     return _run_live(arguments, config, client, out)
 
@@ -236,7 +257,11 @@ def _run_live(
         pair = (session.cold_id, session.seeded_id)
         erased = () if arguments.keep_sub_tenant else syncer.erase(pair)
         for outcome in erased:
-            status = "ok" if outcome.erased else outcome.error
+            status = (
+                ("ok, partition was never written" if outcome.already_absent else "ok")
+                if outcome.erased
+                else outcome.error
+            )
             out(f"erase {outcome.sub_tenant_id}: {status}, lessons removed {outcome.lessons_removed}")
         if arguments.keep_sub_tenant:
             out(f"kept partitions {pair[0]} and {pair[1]}; erase them later with the memory API")
@@ -263,10 +288,26 @@ def _stages(
     run_dir: Path,
     out: Callable[[str], None],
 ) -> bool:
-    kit = KitBuilder(session.builder, session.memory, sub_tenant_id=session.seeded_id).build(
-        session.site.seeds()
-    )
+    seeds = session.site.seeds()
+    kit = KitBuilder(session.builder, session.memory, sub_tenant_id=session.seeded_id).build(seeds)
     out(format_kit(kit))
+    ready = wait_for_vectorize(
+        session.memory,
+        seeds[0],
+        sub_tenant_id=session.seeded_id,
+        min_score=arguments.min_score,
+        settle_s=arguments.settle,
+        interval_s=arguments.probe_interval,
+        max_probes=arguments.max_probes,
+    )
+    score = "-" if ready.score is None else f"{ready.score:.3f}"
+    out(
+        f"vector readiness: {'ready' if ready.ready else 'NOT ready'} after {ready.waited_s:.1f} s, "
+        f"{ready.probes} probe(s), last tier {ready.tier}, score {score}"
+    )
+    if not ready.ready:
+        out("halted: the vector index did not serve the seeded lessons within the probe window")
+        return False
     evaluator = DayOneEvaluator(
         session.cold,
         session.seeded,

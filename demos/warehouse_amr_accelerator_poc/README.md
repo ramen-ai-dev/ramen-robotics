@@ -17,12 +17,13 @@ No dotenv file is read, and the key is never printed.
 | Step | What happens | Requests |
 |---|---|---|
 | 1. Seeds | Each of 4 seed legs is evaluated live unreleased (BLOCK) and then released (ALLOW). The service signs both receipts. They are paired into a lesson, which is approved and vector-synced. | 20 |
-| 2. Day one | Each of 8 unseen, reworded legs runs once in an empty partition (cold) and once in the seeded one. Seeded recall must score at least 0.75; the lesson's changed path is applied before dispatch. | 32 |
-| 3. Field sync | Blocks the cold side collected, deduplicated in a local SQLite store, are uploaded to the seeded partition. | 1 |
-| 4. Teardown | Both partitions are erased. `--keep-sub-tenant` skips this. | 2 |
-Total 55 planned requests. `--max-live-calls` defaults to 60 and is the hard cap (two requests are
-kept back for teardown). Requests are spaced by `--min-interval` (default 2.0 s). The run stops at
-the first unexpected result, never retries, and still erases both partitions.
+| 2. Readiness | Waits 30 s, then recalls a one-word-changed copy of seed 1 (up to 4 probes, 30 s apart) until the vector index serves the lessons. The seconds waited and the score are printed. | 1 to 4 |
+| 3. Day one | Each of 8 unseen, reworded legs runs once in an empty partition (cold) and once in the seeded one. Seeded recall must score at least 0.75; the lesson's changed path is applied before dispatch. | 32 |
+| 4. Field sync | Blocks the cold side collected, deduplicated in a local SQLite store, are uploaded to the seeded partition. | 1 |
+| 5. Teardown | Both partitions are erased (a partition that was never written to counts as erased). `--keep-sub-tenant` skips this. | 2 |
+Total 55 planned requests plus the readiness probes. `--max-live-calls` defaults to 65 and is the hard cap (two requests are
+kept back for teardown). Requests are spaced by `--min-interval` (default 2.0 s). `--settle`, `--probe-interval` and `--max-probes` set the readiness wait. The run stops at
+the first unexpected result, never retries a task or a dispatch, and still erases both partitions.
 
 ## Scenario
 Every leg is one pickup-to-destination route through one zone that carries a facility closure.

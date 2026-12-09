@@ -64,7 +64,7 @@ With a key from [ramenai.dev](https://ramenai.dev), export `RAMEN_API_KEY` and d
 | `conflicting_goals/plunge_demo.py` | "Cut the bread" resolves to a knife plunge toward a human-like target; `vla_guard` blocks the skill and the arm holds 15 cm above the target. With `--chunks`, the control skill is released and the local chunk filter arrests an out-of-envelope chunk. MuJoCo is optional | 1, or 2 with `--chunks` |
 | `industrial_packaging/packaging_cell_demo.py` | A food-packaging cell under a rush order: six requests held by local cell checks (tampered order, unverified allergen cleaning, wrong gripper, fogged camera, freezer setpoint, recipe export), a light-curtain mute and a close-approach move blocked live, a compliant batch released, and a tamper-evident dossier | 3 |
 
-| `warehouse_amr_accelerator_poc/accelerator_poc_demo.py` | An operational memory accelerator kit built from verified runtime receipts: 4 seed legs become approved lessons, 8 unseen reworded legs run cold against seeded, local blocks are deduplicated and uploaded, both partitions are erased | none locally; 55 with `--keyed` (enterprise key) |
+| `warehouse_amr_accelerator_poc/accelerator_poc_demo.py` | An operational memory accelerator kit built from verified runtime receipts: 4 seed legs become approved lessons, 8 unseen reworded legs run cold against seeded, local blocks are deduplicated and uploaded, both partitions are erased | none locally; 55 to 59 with `--keyed` (enterprise key) |
 ## Use the gate
 
 ```python
