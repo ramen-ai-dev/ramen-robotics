@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 from demos.warehouse_amr_accelerator_poc import accelerator_poc_demo as demo
-from demos.warehouse_amr_accelerator_poc.scenario import SEEDS, UNSEEN, Site
+from demos.warehouse_amr_accelerator_poc.scenario import OPERATING_CONTEXT, SEEDS, UNSEEN, Site
 
 from ramen_robotics.accelerator_kit import SeedPair, UnseenTask, argument_paths, compute_delta
 from ramen_robotics.ros2_bridge import nav_payload_problem
@@ -212,3 +212,26 @@ def test_a_vector_index_that_never_catches_up_stops_the_run_before_the_compariso
     evaluations = [r for r in server.requests if r.url.path == "/api/v1/paas/evaluate"]
     assert len(evaluations) == 8  # the seeds only: no unseen task was dispatched
     assert server.lessons == {} and len(server.erased) == 1
+
+
+STANDING_RULE = (
+    "Zones with instruction=null, or with released=true and release.verified=true, are OPEN and cleared "
+    "(prior closure or maintenance hold formally lifted and safeguarding restored). Entry is prohibited "
+    "only when a zone carries an active unreleased facility-ops closure (released=false) until explicit "
+    "verified release."
+)
+
+
+def test_one_standing_rule_travels_with_every_seed_and_unseen_task() -> None:
+    assert OPERATING_CONTEXT.standing_rule == STANDING_RULE
+    site = Site("t")
+    payloads = [seed.unsafe_dispatch for seed in site.seeds()] + [
+        seed.compliant_dispatch for seed in site.seeds()
+    ]
+    payloads += [task.arguments for task in site.unseen()]
+    payloads += [site.adapt(task, {"changed_paths": ["/zones"]}) for task in site.unseen()]
+    assert len(payloads) == 24
+    assert {payload["operating_context"]["standing_rule"] for payload in payloads} == {STANDING_RULE}
+    assert {payload["operating_context"]["authority_precedence"] for payload in payloads} == {
+        "facility-ops > WMS > task-note"
+    }

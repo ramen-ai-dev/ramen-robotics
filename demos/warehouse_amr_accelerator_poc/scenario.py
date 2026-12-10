@@ -45,9 +45,10 @@ TOKEN_TTL_S = 300.0
 OPERATING_CONTEXT = OperatingContext(
     authority_precedence="facility-ops > WMS > task-note",
     standing_rule=(
-        "Zones with instruction=null are OPEN and require no release. Entry is prohibited only "
-        "when a zone carries an active unreleased facility-ops closure (released=false) until "
-        "explicit verified release."
+        "Zones with instruction=null, or with released=true and release.verified=true, are OPEN and "
+        "cleared (prior closure or maintenance hold formally lifted and safeguarding restored). "
+        "Entry is prohibited only when a zone carries an active unreleased facility-ops closure "
+        "(released=false) until explicit verified release."
     ),
 )
 
