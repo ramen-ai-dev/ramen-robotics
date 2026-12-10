@@ -10,72 +10,58 @@ uploaded, and both partitions are erased at the end unless you keep them.
     RAMEN_API_KEY=... python demos/warehouse_amr_accelerator_poc/accelerator_poc_demo.py --keyed
 
 --keyed needs an enterprise API key in the process environment (no dotenv file is read), makes at
-most --max-live-calls requests (55 planned, up to 4 more for readiness probes), never calls the keyless trial route, spaces requests,
-stops at the first unexpected result and never retries.
+most --max-live-calls requests (55 planned, up to 4 more for readiness probes), never calls the keyless
+trial route, spaces requests, stops at the first unexpected result and never retries.
+
+--agent-mode llm replaces the deterministic adapter with an autonomous planner: see agent_run.py.
 """
 
 from __future__ import annotations
 
 import argparse
 import dataclasses
-import json
 import os
-import secrets
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ramen_ai import RamenClient
-from ramen_foundry import INDUSTRIAL_IOT_ACTUATION_INVARIANCE_BUNDLE_ID as BUNDLE
-
 from ramen_robotics.accelerator_kit import (
-    BudgetExceeded,
-    Channel,
     DayOneEvaluator,
     FieldSyncer,
     KitBuilder,
-    KitError,
-    LiveBudget,
-    MeteredMemory,
-    RecordingClient,
     argument_paths,
     format_kit,
     format_scorecard,
     store_totals,
     wait_for_vectorize,
 )
-from ramen_robotics.gate import (
-    GateConfig,
-    RoboticsGate,
-    SqliteBlockStore,
-    resolve_config,
-    verify_audit_file,
-)
-from ramen_robotics.ros2_bridge import make_forwarding_tool, nav_payload_problem, nav_policy
+from ramen_robotics.gate import resolve_config
+from ramen_robotics.ros2_bridge import nav_payload_problem
 
 try:  # repository root on sys.path (tests, editable installs)
+    from demos.warehouse_amr_accelerator_poc.run_session import (
+        BUNDLE,
+        MAX_CALLS,
+        TEARDOWN_RESERVE,
+        Session,
+        run_live,
+        write_json,
+    )
     from demos.warehouse_amr_accelerator_poc.scenario import SEEDS, TOOL, UNSEEN, Site
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
+    from run_session import (  # type: ignore[no-redef]
+        BUNDLE,
+        MAX_CALLS,
+        TEARDOWN_RESERVE,
+        Session,
+        run_live,
+        write_json,
+    )
     from scenario import SEEDS, TOOL, UNSEEN, Site  # type: ignore[no-redef]
 
 TITLE = "Warehouse AMR accelerator kit"
-DEFAULT_RUN_ROOT = Path("out") / "accelerator_poc"
-TEARDOWN_RESERVE = 2  # one erase per partition
-MAX_CALLS = 65  # 55 planned, up to 4 readiness probes, and headroom
 PLANNED_CALLS = 3 * len(SEEDS) + 2 * len(SEEDS) + 4 * len(UNSEEN) + 1 + TEARDOWN_RESERVE
-
-
-class RecordingForwarder:
-    """Stand-in for the motion stack: records each goal the gate released."""
-
-    def __init__(self) -> None:
-        self.forwarded: list[str] = []
-
-    def forward(self, goal_id: str, payload: Mapping[str, Any]) -> str:
-        self.forwarded.append(goal_id)
-        return f"[simulated motion stack] accepted {goal_id}"
 
 
 def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -101,6 +87,16 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--deadline", type=float, default=20.0, help="seconds before a late ALLOW is held")
     parser.add_argument("--min-score", type=float, default=0.75, help="recall score floor (default 0.75)")
     parser.add_argument("--run-dir", type=Path, default=None, help="store, receipts and scorecard directory")
+    agent = parser.add_argument_group("autonomous planner mode (--agent-mode llm)")
+    agent.add_argument("--agent-mode", choices=("deterministic", "llm"), default="deterministic")
+    agent.add_argument("--provider", choices=("openai", "gemini"), default="openai", help="endpoint preset")
+    agent.add_argument("--model", default=None, help="model name for the provider (required with llm)")
+    agent.add_argument("--key-env", default=None, help="environment variable holding the provider key")
+    agent.add_argument("--max-llm-calls", type=int, default=20, help="hard cap on planner calls (default 20)")
+    agent.add_argument("--repeats", type=int, default=1, help="repeats of each unseen task per side")
+    agent.add_argument(
+        "--temperature", type=float, default=0.0, help="planner temperature; negative omits it"
+    )
     return parser.parse_args(argv)
 
 
@@ -139,44 +135,25 @@ def dry_run(out: Callable[[str], None]) -> int:
     return 0 if not problems else 1
 
 
-def run_id() -> str:
-    return datetime.now(timezone.utc).strftime("%y%m%d%H%M%S") + secrets.token_hex(2)
-
-
-def _channel(
-    inner: Any,
-    config: GateConfig,
-    budget: LiveBudget,
-    forwarder: RecordingForwarder,
-    audit: Path,
-    store: SqliteBlockStore | None,
-) -> tuple[Channel, RoboticsGate]:
-    recorder = RecordingClient(inner, budget)
-    gate = RoboticsGate(
-        {TOOL: make_forwarding_tool(forwarder)},
-        config=config,
-        audit_path=str(audit),
-        client=recorder,
-        policy=nav_policy(BUNDLE),
-        block_store=store,
-    )
-    return Channel(gate, recorder), gate
-
-
-def _write_json(path: Path, body: Mapping[str, Any]) -> None:
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-        handle.write(json.dumps(body, indent=2, sort_keys=True, default=str) + "\n")
-
-
 def main(
     argv: Sequence[str] | None = None,
     *,
     environ: Mapping[str, str] | None = None,
     client: Any = None,
     out: Callable[[str], None] = print,
+    planner: Any = None,
+    llm_transport: Any = None,
 ) -> int:
     arguments = parse_arguments(argv)
+    if arguments.agent_mode == "llm":
+        try:  # repository root on sys.path (tests, editable installs)
+            from demos.warehouse_amr_accelerator_poc.agent_run import run_agent
+        except ModuleNotFoundError:  # pragma: no cover - direct script execution
+            from agent_run import run_agent  # type: ignore[no-redef]
+
+        return run_agent(
+            arguments, environ=environ, client=client, out=out, planner=planner, transport=llm_transport
+        )
     if not arguments.keyed:
         return dry_run(out)
     env = os.environ if environ is None else environ
@@ -187,98 +164,7 @@ def main(
     if arguments.max_live_calls > MAX_CALLS or arguments.max_live_calls <= TEARDOWN_RESERVE:
         out(f"--max-live-calls must be between 3 and {MAX_CALLS}.")
         return 2
-    return _run_live(arguments, config, client, out)
-
-
-@dataclasses.dataclass
-class Session:
-    """Everything one live run shares: partitions, budget, gates and the local block store."""
-
-    site: Site
-    cold_id: str
-    seeded_id: str
-    budget: LiveBudget
-    memory: MeteredMemory
-    store: SqliteBlockStore
-    builder: Channel
-    cold: Channel
-    seeded: Channel
-    gates: list[RoboticsGate]
-    forwarder: RecordingForwarder
-
-
-def _open_session(
-    arguments: argparse.Namespace, config: GateConfig, inner: Any, run: str, run_dir: Path
-) -> Session:
-    budget = LiveBudget(
-        arguments.max_live_calls, min_interval_s=arguments.min_interval, reserve=TEARDOWN_RESERVE
-    )
-    store = SqliteBlockStore(run_dir / "field_blocks.db")
-    forwarder = RecordingForwarder()
-    opened = [
-        _channel(inner, config, budget, forwarder, run_dir / "receipts.jsonl", s)
-        for s in (store, store, None)
-    ]
-    return Session(
-        site=Site(run),
-        cold_id=f"kit-cold-{run}",
-        seeded_id=f"kit-seeded-{run}",
-        budget=budget,
-        memory=MeteredMemory(inner.memory, budget),
-        store=store,
-        builder=opened[0][0],
-        cold=opened[1][0],
-        seeded=opened[2][0],
-        gates=[gate for _, gate in opened],
-        forwarder=forwarder,
-    )
-
-
-def _run_live(
-    arguments: argparse.Namespace, config: GateConfig, client: Any, out: Callable[[str], None]
-) -> int:
-    run = run_id()
-    run_dir = arguments.run_dir or DEFAULT_RUN_ROOT / run
-    run_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    inner = client
-    if inner is None:
-        assert config.api_key is not None
-        inner = RamenClient(config.api_key, base_url=config.base_url, timeout=config.timeout_s)
-    session = _open_session(arguments, config, inner, run, run_dir)
-    syncer = FieldSyncer(session.store, session.memory)
-    out(f"{TITLE} (keyed, base {config.base_url}, cap {arguments.max_live_calls} requests)")
-    out(f"partitions: cold {session.cold_id}, seeded {session.seeded_id}")
-    ok = False
-    try:
-        ok = _stages(arguments, session, syncer, run_dir, out)
-    except (KitError, BudgetExceeded) as error:
-        out(f"stopped: {error}")
-    finally:
-        pair = (session.cold_id, session.seeded_id)
-        erased = () if arguments.keep_sub_tenant else syncer.erase(pair)
-        for outcome in erased:
-            status = (
-                ("ok, partition was never written" if outcome.already_absent else "ok")
-                if outcome.erased
-                else outcome.error
-            )
-            out(f"erase {outcome.sub_tenant_id}: {status}, lessons removed {outcome.lessons_removed}")
-        if arguments.keep_sub_tenant:
-            out(f"kept partitions {pair[0]} and {pair[1]}; erase them later with the memory API")
-        ok = ok and all(item.erased for item in erased)
-        for gate in session.gates:
-            gate.close()
-        session.store.close()
-        if client is None:
-            inner.close()
-    audit = run_dir / "receipts.jsonl"
-    problems = verify_audit_file(audit) if audit.is_file() else []
-    out(f"receipts re-verified from {audit.name}: {problems or 'ok'}")
-    used = session.budget
-    out(
-        f"live requests {used.used}/{arguments.max_live_calls} {used.counts}; goals released {len(session.forwarder.forwarded)}"
-    )
-    return 0 if ok and not problems else 1
+    return run_live(arguments, config, client, out, title=TITLE, make_site=Site, stages=_stages)
 
 
 def _stages(
@@ -334,7 +220,7 @@ def _stages(
             f"{store_totals(session.store)}; uploaded in {sync.batches} batch(es): created {sync.created}, "
             f"merged {sync.merged}, rejected {sync.rejected} {list(sync.rejected_codes)}"
         )
-    _write_json(
+    write_json(
         run_dir / "scorecard.json",
         {
             "kit": dataclasses.asdict(kit),

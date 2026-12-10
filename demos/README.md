@@ -19,4 +19,4 @@ Each demo builds on `ramen_robotics.gate` and runs in three modes:
 | [`industrial_packaging/`](industrial_packaging/) | `packaging_cell_demo.py` (workcell gate, dossier) | 3 |
 | [`ros2_amr_aisle_gate/`](ros2_amr_aisle_gate/) | `aisle_gate_demo.py` (navigation goal gate) | 4 per repeat, one bundle per request |
 | [`mission_and_curation/`](mission_and_curation/) | `mission_and_curation_demo.py` (mission gate, offline trajectory curation) | 6 |
-| [`warehouse_amr_accelerator_poc/`](warehouse_amr_accelerator_poc/) | `accelerator_poc_demo.py` (accelerator kit; `--keyed` needs an enterprise key) | 0 locally, 55 to 59 keyed |
+| [`warehouse_amr_accelerator_poc/`](warehouse_amr_accelerator_poc/) | `accelerator_poc_demo.py` (accelerator kit; `--keyed` needs an enterprise key) | 0 locally, 55 to 59 keyed, up to 56 with `--agent-mode llm` |

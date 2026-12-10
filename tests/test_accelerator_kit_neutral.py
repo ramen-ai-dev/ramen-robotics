@@ -58,7 +58,13 @@ PUBLIC_FILES = [
     *REPO.glob("tests/*accelerator*"),
     REPO / "tests" / "kit_support.py",
     REPO / "tests" / "fakes_memory.py",
+    REPO / "tests" / "fakes_planner.py",
 ]
+MODEL_NAMES = re.compile(
+    r"\b(?:gpt-[0-9a-z][0-9a-z.\-]*|gemini-[0-9][0-9a-z.\-]*|claude-[a-z0-9][a-z0-9.\-]*|o[1-9]-(?:mini|preview)|"
+    r"llama-?[0-9][0-9a-z.\-]*|mistral-[a-z0-9.\-]+)\b",
+    re.IGNORECASE,
+)
 
 
 def test_scanner_catches_planted_terms() -> None:
@@ -106,3 +112,26 @@ def test_no_dotenv_loading_and_no_trial_route_in_the_kit_or_the_demo() -> None:
     text = "\n".join(path.read_text() for path in code)
     assert "load_dotenv" not in text and "python-dotenv" not in text
     assert "/paas/try" not in text and "TrialComplianceClient" not in text
+
+
+def test_no_committed_file_names_a_model_version() -> None:
+    tracked = [
+        *REPO.glob("demos/warehouse_amr_accelerator_poc/*"),
+        *REPO.glob("docs/rfcs/0007*"),
+        REPO / "README.md",
+    ]
+    tracked += [*ROOT.glob("*.py"), *REPO.glob("tests/*accelerator*"), REPO / "tests" / "fakes_planner.py"]
+    others = [path for path in tracked if path.is_file() and path != Path(__file__)]
+    assert len(others) >= 20
+    assert {
+        path.name: MODEL_NAMES.findall(path.read_text())
+        for path in others
+        if MODEL_NAMES.search(path.read_text())
+    } == {}
+    assert MODEL_NAMES.search("use gpt-4o-mini or gemini-2.0-flash or claude-3-opus")
+
+
+def test_the_library_holds_no_provider_endpoint_or_key_variable() -> None:
+    text = "\n".join(path.read_text() for path in ROOT.glob("*.py"))
+    assert "api.openai.com" not in text and "generativelanguage" not in text and "_API_KEY" not in text
+    assert "os.environ" not in text and "getenv" not in text
