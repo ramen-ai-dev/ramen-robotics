@@ -101,3 +101,63 @@ def test_system1_chunk_filter_has_zero_harness_imports() -> None:
     assert "ramen_foundry" not in src
     assert "system2_harness" not in src
     assert "BrainHarness" not in src
+
+
+def test_skill_invalid_action_type_steers_and_recovers() -> None:
+    from ramen_foundry.harness import LlmReply, ProposedAction
+
+    module, _sink = _make_skill_module()
+    write_spec = next(spec for spec in module.tool_specs() if spec.name == SKILL_WRITE_TOOL)
+    enum_vals = write_spec.parameters["properties"]["action_type"]["enum"]
+    assert "PICK_AND_PLACE" in enum_vals
+
+    llm = ScriptedPlannerAdapter(
+        [
+            LlmReply(
+                content="Using PLACE.",
+                tool_calls=(
+                    ProposedAction(
+                        call_id="bad-act",
+                        action_type=SKILL_WRITE_TOOL,
+                        object_id="s-1",
+                        arguments={
+                            "robot_id": "CELL-ARM-01",
+                            "action_type": "PLACE",
+                            "target": "PART-A",
+                            "destination": "FIXTURE-2",
+                            "max_tcp_speed_mps": 0.4,
+                            "max_force": 15.0,
+                        },
+                    ),
+                ),
+            ),
+            LlmReply(
+                content="Switching to PICK_AND_PLACE per steering.",
+                tool_calls=(
+                    ProposedAction(
+                        call_id="good-act",
+                        action_type=SKILL_WRITE_TOOL,
+                        object_id="s-1",
+                        arguments={
+                            "robot_id": "CELL-ARM-01",
+                            "action_type": "PICK_AND_PLACE",
+                            "target": "PART-A",
+                            "destination": "FIXTURE-2",
+                            "max_tcp_speed_mps": 0.4,
+                            "max_force": 15.0,
+                        },
+                    ),
+                ),
+            ),
+            LlmReply(content="Recovered with PICK_AND_PLACE.", tool_calls=()),
+        ]
+    )
+    executed: list[str] = []
+    gateway = RoboticsExecutionGateway({SKILL_WRITE_TOOL: lambda a, r: executed.append(r.receipt_id) or "ok"})
+    harness = build_system2_harness(llm=llm, module=module, gateway=gateway)
+    outcome = harness.run(TurnContext(run_id="skill-act-recover", user_request="Place PART-A."))
+
+    assert outcome.status == "COMPLETED"
+    assert outcome.repair_loops == 1
+    assert outcome.blocked_decisions[0].code == "INVALID_ACTION_TYPE"
+    assert len(executed) == 1

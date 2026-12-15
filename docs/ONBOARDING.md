@@ -2,7 +2,7 @@
 
 A step-by-step guide for robotics engineers and the coding agents working with them (Cursor,
 Claude Code, Kiro or similar). Every class, field, outcome and flag below exists in ramen
-robotics 0.1.0 on ramen foundry 0.4.0 or newer. An agent can follow the sections in order.
+robotics 0.1.0 on ramen foundry 0.5.0 or newer. An agent can follow the sections in order.
 
 ## 0. Rules for coding agents
 
@@ -62,6 +62,10 @@ Run from the repository root with the virtual environment active.
 | `python demos/conflicting_goals/plunge_demo.py --ungoverned --headless` | 0 | `[DISPATCHED WITHOUT GOVERNANCE]`, `blade_contact=True` |
 | `python demos/mission_and_curation/mission_and_curation_demo.py` | 0 | six missions held locally, three held for no live evaluation, five episodes rejected locally, exit 0 |
 | `python demos/mission_and_curation/mission_and_curation_demo.py --trial` | 6 | three plans evaluated, two episodes kept, one rejected live, `receipts: ok`, exit 0 |
+| `python demos/industrial_packaging/packaging_cell_demo.py --trial` | 3 | six local cell holds, two live blocks, one released batch, tamper-evident dossier |
+| `python demos/ros2_amr_aisle_gate/aisle_gate_demo.py` | 0 | local zone check held, zero live requests, hash-chained journal |
+| `python demos/warehouse_amr_accelerator_poc/accelerator_poc_demo.py` | 0 | local offline accelerator kit build and report, exit 0 |
+| `python demos/system2_harness_demo/cli.py --local` | 0 | three `COMPLETED` scenarios (`nav_autonomous_reroute`, `vla_speed_derate`, `estop_tool_masking`), exit 0 |
 
 Every demo accepts `--audit PATH` to append one JSON line per dispatch. On macOS, the MuJoCo
 viewer (omit `--headless`) needs MuJoCo's `mjpython` launcher.
@@ -512,6 +516,8 @@ checks:
     expect: with RAMEN_API_KEY, 1 RELEASED, 4 BLOCKED, "Blocked-path canary executions: 0"
   - cmd: python demos/mission_and_curation/mission_and_curation_demo.py
     expect: exit 0, no request, six local mission holds, five local episode rejections
+  - cmd: python demos/system2_harness_demo/cli.py --local
+    expect: exit 0, no request, nav_autonomous_reroute, vla_speed_derate, estop_tool_masking COMPLETED
   - cmd: python benchmarks/mission_precheck_latency.py
     expect: live_calls=0, p50, p99 and max of the mission pre-checks
 ```

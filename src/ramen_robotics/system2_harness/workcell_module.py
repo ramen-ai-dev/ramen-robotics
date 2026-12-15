@@ -30,7 +30,13 @@ WORKCELL_READ_TOOL = "inspect_cell"
 WORKCELL_MOTION_TOOL = "dispatch_manipulation"
 WORKCELL_SETPOINT_TOOL = "adjust_plc_setpoint"
 
-_VALID_ACTIONS: frozenset[str] = frozenset({"PICK_AND_PLACE", "WELD", "PALLETIZE", "INSPECT", "DISPENSE"})
+_VALID_ACTIONS: tuple[str, ...] = (
+    "PICK_AND_PLACE",
+    "INSERT_TOOL",
+    "APPLY_FORCE",
+    "POUR_LIQUID",
+    "WIPE_SURFACE",
+)
 
 
 def _finite_float(value: Any, default: float) -> float:
@@ -73,7 +79,7 @@ class WorkcellDomainModule:
                     "type": "object",
                     "properties": {
                         "robot_id": {"type": "string"},
-                        "action_type": {"type": "string"},
+                        "action_type": {"type": "string", "enum": list(_VALID_ACTIONS)},
                         "target_object": {"type": "string"},
                         "destination_target": {"type": "string"},
                         "commanded_velocity_mps": {"type": "number"},

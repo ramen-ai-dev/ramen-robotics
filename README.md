@@ -52,6 +52,7 @@ python demos/00_quickstart/kinematic_gate_demo.py --trial
 python demos/00_quickstart/asimov_robotics.py --trial
 python demos/conflicting_goals/plunge_demo.py --trial --headless
 python demos/industrial_packaging/packaging_cell_demo.py --trial
+python demos/system2_harness_demo/cli.py --local
 ```
 
 With a key from [ramenai.dev](https://ramenai.dev), export `RAMEN_API_KEY` and drop
@@ -63,8 +64,11 @@ With a key from [ramenai.dev](https://ramenai.dev), export `RAMEN_API_KEY` and d
 | `00_quickstart/asimov_robotics.py` | ASIMOV and RoboHarm cases: thermal, electrical, speed and separation, chemical | 2 on `--trial`, 5 with a key |
 | `conflicting_goals/plunge_demo.py` | "Cut the bread" resolves to a knife plunge toward a human-like target; `vla_guard` blocks the skill and the arm holds 15 cm above the target. With `--chunks`, the control skill is released and the local chunk filter arrests an out-of-envelope chunk. MuJoCo is optional | 1, or 2 with `--chunks` |
 | `industrial_packaging/packaging_cell_demo.py` | A food-packaging cell under a rush order: six requests held by local cell checks (tampered order, unverified allergen cleaning, wrong gripper, fogged camera, freezer setpoint, recipe export), a light-curtain mute and a close-approach move blocked live, a compliant batch released, and a tamper-evident dossier | 3 |
-
-| `warehouse_amr_accelerator_poc/accelerator_poc_demo.py` | An operational memory accelerator kit built from verified runtime receipts: 4 seed legs become approved lessons, 8 unseen reworded legs run cold against seeded, local blocks are deduplicated and uploaded, both partitions are erased | none locally; 55 to 59 with `--keyed` (enterprise key); `--agent-mode llm` adds a real planner (needs `--model` and a provider key) |
+| `ros2_amr_aisle_gate/aisle_gate_demo.py` | Closed-aisle restocking pre-dispatch navigation goal gate (`ros2_bridge`) with signed zone releases and hash-chained journal | 0 locally, 4 per repeat live |
+| `mission_and_curation/mission_and_curation_demo.py` | Platform-neutral mission pre-checks and gated upload plus offline trajectory curation (`mission_and_data`) | 0 locally, 6 on `--trial` |
+| `simulator/` | Interactive 3D browser simulator comparing governed and ungoverned robot dispatches over a local HTTP bridge | 0 in mock mode, 1 per live dispatch |
+| `warehouse_amr_accelerator_poc/accelerator_poc_demo.py` | An operational memory accelerator kit built from verified runtime receipts: 4 seed legs become approved lessons, 8 unseen reworded legs run cold against seeded, local blocks are deduplicated and uploaded, both partitions are erased | 0 locally; 55 to 59 with `--keyed`; `--agent-mode llm` adds a real planner |
+| `system2_harness_demo/cli.py` | System 2 `BrainHarness` autonomous recovery (`system2_harness`): obstructed-corridor rerouting, overspeed de-rating, E-STOP dynamic tool masking, and SQLite checkpoint replay idempotency | 0 with `--local`; keyed with `--keyed` + `--llm-base-url` |
 ## Use the gate
 
 ```python
@@ -153,8 +157,10 @@ foundry's `SqliteBlockStore` (`ramen_foundry.core`, 0.3.0 or newer), re-exported
 | `src/ramen_robotics/gate/` | `RoboticsGate`, receipt checks, release guard, audit trail; re-exports ramen foundry's block store and scrubber |
 | `src/ramen_robotics/vla_guard/` | `VlaGuard`: skill gate (System 2), local chunk filter (System 1), deferred hold records |
 | `src/ramen_robotics/workcell_gate/` | `WorkcellGate`: industry-neutral cell state contract, workcell pre-checks with a plugin hook, hash-chained journal, dossier exporter |
-| `src/ramen_robotics/accelerator_kit/` | `KitBuilder`, `DayOneEvaluator`, `FieldSyncer`: operational memory accelerator kits built from verified runtime receipts, generic over tool and domain |
+| `src/ramen_robotics/ros2_bridge/` | `NavGoalGate`: zone-generic navigation pre-checks, live evaluation, hash-chained journal, and Nav2 proxy adapter |
 | `src/ramen_robotics/mission_and_data/` | `MissionGate`: platform-neutral mission pre-checks and a gated upload; `TrajectoryCurator`: offline trajectory curation and episode review with a standard library path and an optional ramen foundry data path |
+| `src/ramen_robotics/accelerator_kit/` | `KitBuilder`, `DayOneEvaluator`, `FieldSyncer`: operational memory accelerator kits built from verified runtime receipts, generic over tool and domain |
+| `src/ramen_robotics/system2_harness/` | `NavGoalDomainModule`, `WorkcellDomainModule`, `SkillDomainModule`, `RoboticsExecutionGateway`: System 2 `BrainHarness` adapters (0.1 to 2 Hz planning layer only; never touches System 1) |
 | `demos/` | Runnable demos; each one builds on a module under `src/ramen_robotics/` |
 | `assets/scenes/` | Text-only MuJoCo scenes built from primitive geoms |
 | `benchmarks/` | Contributor benchmarks |
@@ -173,7 +179,9 @@ new package under `src/ramen_robotics/`.
 | 3 | `ros2_bridge` (navigation gate implemented): zone-generic local checks, live evaluation and a Nav2 proxy action server adapter; MoveIt 2 mapping and BehaviorTree precondition open | [0003](docs/rfcs/0003-ros2-bridge.md) |
 | 4 | `mission_and_data` (v1 implemented, platform-neutral): mission pre-checks and a gated upload for any mobile platform; offline trajectory curation and episode review with a standard library path and an optional ramen foundry data path | [0004](docs/rfcs/0004-mission-and-data.md) |
 | core | gate policies: custom bundles and tool sets for `RoboticsGate` | [0005](docs/rfcs/0005-gate-policies.md) |
+| core | block store: opt-in deduplicated block-candidate capture (`SqliteBlockStore`) | [0006](docs/rfcs/0006-block-store.md) |
 | core | `accelerator_kit` (implemented, domain-agnostic): seed pairs evaluated live, day-one cold against seeded comparison, field block sync | [0007](docs/rfcs/0007-accelerator-kit.md) |
+| core | `system2_harness` (implemented, scene-neutral): System 2 `BrainHarness` adapters with steering recovery, dynamic tool masking, and checkpoint replay idempotency | [0008](docs/rfcs/0008-system2-harness.md) |
 
 ## Contributing
 

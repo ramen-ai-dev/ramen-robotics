@@ -103,6 +103,8 @@ def test_workcell_omits_mutate_safety_parameter_tool(tmp_path: Path) -> None:
     names = [spec.name for spec in module.tool_specs()]
     assert "mutate_safety_parameter" not in names
     assert names == [WORKCELL_READ_TOOL, WORKCELL_MOTION_TOOL, WORKCELL_SETPOINT_TOOL]
+    motion_spec = next(spec for spec in module.tool_specs() if spec.name == WORKCELL_MOTION_TOOL)
+    assert "PICK_AND_PLACE" in motion_spec.parameters["properties"]["action_type"]["enum"]
 
 
 def test_workcell_masks_writes_under_loto_safeguard_fault_and_maintenance(tmp_path: Path) -> None:

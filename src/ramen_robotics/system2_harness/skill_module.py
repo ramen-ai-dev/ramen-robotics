@@ -31,6 +31,13 @@ from .gateway import DeferredHostSink
 
 SKILL_READ_TOOL = "inspect_envelope"
 SKILL_WRITE_TOOL = TOOL_NAME
+VALID_MANIPULATION_ACTIONS: tuple[str, ...] = (
+    "PICK_AND_PLACE",
+    "INSERT_TOOL",
+    "APPLY_FORCE",
+    "POUR_LIQUID",
+    "WIPE_SURFACE",
+)
 
 
 @dataclass(frozen=True)
@@ -116,7 +123,7 @@ class SkillDomainModule:
                     "properties": {
                         "skill_id": {"type": "string"},
                         "robot_id": {"type": "string"},
-                        "action_type": {"type": "string"},
+                        "action_type": {"type": "string", "enum": list(VALID_MANIPULATION_ACTIONS)},
                         "target": {"type": "string"},
                         "destination": {"type": "string"},
                         "max_tcp_speed_mps": {"type": "number"},
@@ -208,6 +215,13 @@ class SkillDomainModule:
                 ok=False, code="UNKNOWN_TOOL", steering=f"Unsupported tool {action.action_type}."
             )
         snap = self._last_snapshot if self._last_snapshot is not None else self._state.snapshot()
+        action_type = str(action.arguments.get("action_type", "")).strip().upper()
+        if action_type not in VALID_MANIPULATION_ACTIONS:
+            return ValidationResult(
+                ok=False,
+                code="INVALID_ACTION_TYPE",
+                steering=f"Use a valid action_type from {list(VALID_MANIPULATION_ACTIONS)}.",
+            )
         speed = _finite_float(action.arguments.get("max_tcp_speed_mps"), -1.0)
         force = _finite_float(action.arguments.get("max_force"), -1.0)
         if snap.human_separation_m is None:

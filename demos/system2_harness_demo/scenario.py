@@ -175,7 +175,11 @@ def run_skill_derate_scenario(
     limits = GuardLimits(max_tcp_speed_mps=0.5, max_force=30.0, min_human_separation_m=0.8)
     installer = EnvelopeInstaller()
     gate = (
-        RoboticsGate.from_env({SKILL_WRITE_TOOL: installer.tool}, policy=skill_policy())
+        RoboticsGate.from_env(
+            {SKILL_WRITE_TOOL: installer.tool},
+            policy=skill_policy(),
+            audit_path=str(work_dir / f"{name}_audit.jsonl"),
+        )
         if keyed
         else RoboticsGate.from_env({SKILL_WRITE_TOOL: installer.tool}, environ={}, policy=skill_policy())
     )
