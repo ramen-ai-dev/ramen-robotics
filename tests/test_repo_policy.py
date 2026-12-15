@@ -87,6 +87,10 @@ def test_hygiene_flags_planted_violations(tmp_path: Path) -> None:
         _write(tmp_path, "k.py", "def " + "scrub_for_storage(text):\n    return text\n"),
         _write(tmp_path, "l.py", "def " + "scrub(text, secrets=()):\n    return text\n"),
         _write(tmp_path, "m.py", "class " + "BlockRecorder:\n    pass\n"),
+        _write(tmp_path, "n.py", "class " + "BrainHarness:\n    pass\n"),
+        _write(tmp_path, "o.py", "class " + "SqliteCheckpointStore:\n    pass\n"),
+        _write(tmp_path, "p.py", "class " + "HttpOpenAiLlmAdapter:\n    pass\n"),
+        _write(tmp_path, "q.py", "class " + "FoundryMemoryPort:\n    pass\n"),
     ]
     findings = hygiene.scan(tmp_path, files)
     for name in (
@@ -106,6 +110,10 @@ def test_hygiene_flags_planted_violations(tmp_path: Path) -> None:
         "k.py",
         "l.py",
         "m.py",
+        "n.py",
+        "o.py",
+        "p.py",
+        "q.py",
     ):
         assert any(finding.startswith(name) for finding in findings), name
 
@@ -123,6 +131,9 @@ def test_hygiene_allows_importing_the_foundry_store_and_scrubber(tmp_path: Path)
         "from ramen_foundry.core import BlockObservation, BlockRecorder, SqliteBlockStore\n"
         "from ramen_foundry.core.block_store import scrub_for_storage\n"
         "from ramen_foundry.core.scrub import scrub\n"
+        "from ramen_foundry.harness import (\n"
+        "    BrainHarness, FoundryMemoryPort, HttpOpenAiLlmAdapter, SqliteCheckpointStore\n"
+        ")\n"
         "class SpyStore:\n    def record(self, observation):\n        return scrub_for_storage(str(observation))\n"
     )
     assert hygiene.scan(tmp_path, [_write(tmp_path, "ok.py", source)]) == []

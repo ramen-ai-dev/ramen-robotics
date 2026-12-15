@@ -39,7 +39,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[simulation]"        # or `pip install -e .` without MuJoCo
 ```
 
-This installs [`ramen-foundry`](https://pypi.org/project/ramen-foundry/) 0.4.0 or newer from
+This installs [`ramen-foundry`](https://pypi.org/project/ramen-foundry/) 0.5.0 or newer from
 PyPI. ramen robotics builds on its published API and contains no copy of it.
 
 ## Quickstart

@@ -30,7 +30,7 @@ python -c "import ramen_robotics, ramen_foundry; print(ramen_robotics.__version_
 
 | Extra | Adds |
 |---|---|
-| none | `ramen-foundry>=0.4.0,<0.5`, `ramen-ai-core>=0.3.6,<0.5` |
+| none | `ramen-foundry>=0.5.0,<0.6`, `ramen-ai-core>=0.3.6,<0.5` |
 | `simulation` | `ramen-foundry[simulation]` (MuJoCo 3.13.0, imageio, pillow) |
 | `data` | `ramen-foundry[data]` (pandas, for the ramen foundry backend of episode curation; the standard library path needs no extra) |
 | `dev` | pytest, ruff, mypy |
