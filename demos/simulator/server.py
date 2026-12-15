@@ -20,6 +20,7 @@ from typing import Any
 from ramen_robotics.gate import GateConfigError
 
 try:
+    from demos.simulator.console_service import ConsoleService
     from demos.simulator.http_app import (
         BIND_HOST,
         DIST_DIR,
@@ -39,6 +40,7 @@ try:
         mode_environment,
     )
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
+    from console_service import ConsoleService  # type: ignore[no-redef]
     from http_app import (  # type: ignore[no-redef]
         BIND_HOST,
         DIST_DIR,
@@ -107,6 +109,21 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument("--mission-bundle-id", default=DEFAULT_BUNDLE_ID, help="policy bundle for Scene 4")
     parser.add_argument("--allow-trial-dossier", action="store_true", help="allow trial dossier export")
+    parser.add_argument(
+        "--llm-base-url",
+        default="http://127.0.0.1:1234/v1",
+        help="OpenAI-compatible base URL for --keyed System 2 traces",
+    )
+    parser.add_argument(
+        "--llm-model",
+        default="local-model",
+        help="Model identifier for --keyed System 2 traces",
+    )
+    parser.add_argument(
+        "--llm-api-key-env",
+        default=None,
+        help="Optional env var name holding the LLM bearer token (never reads .env)",
+    )
     parser.add_argument("--open", action="store_true", help="open browser on launch")
     return parser.parse_args(argv)
 
@@ -125,13 +142,16 @@ def main(
     mode: Mode = args.mode
     try:
         env = mode_environment(mode, source)
+        block_store_path = (
+            args.block_store if args.block_store is not None else args.run_dir / "blocks.sqlite3"
+        )
         sim = SimulatorSession(
             mode,
             environ=env,
             run_root=args.run_dir,
             client=client,
             gate_options=gate_options,
-            block_store_path=args.block_store,
+            block_store_path=block_store_path,
             nav_bundle_id=args.nav_bundle_id,
             mission_bundle_id=args.mission_bundle_id,
             allow_trial_dossier=args.allow_trial_dossier,
@@ -140,7 +160,13 @@ def main(
         print(f"ramen simulator: {error}", file=sys.stderr)
         return 2
     try:
-        app = SimulatorApp(sim, token=secrets.token_urlsafe(32), dist_dir=dist_dir)
+        console = ConsoleService(
+            sim,
+            llm_base_url=args.llm_base_url,
+            llm_model=args.llm_model,
+            llm_api_key_env=args.llm_api_key_env,
+        )
+        app = SimulatorApp(sim, token=secrets.token_urlsafe(32), dist_dir=dist_dir, console=console)
         try:
             srv = make_server(app, args.port)
         except OSError as error:

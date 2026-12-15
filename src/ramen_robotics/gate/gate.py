@@ -1,15 +1,9 @@
 """RoboticsGate: one governed entry point from a planner to a robot controller.
 
-The gate composes ramen foundry's :class:`~ramen_foundry.IndustrialAutomationAgent`
-(local ``ManipulationDispatchPayload`` checks, then a live verdict from the
-``ramen__industrial_iot_actuation_invariance`` bundle) with:
-
-* one client interface for the keyless trial, a paid ``RAMEN_API_KEY`` and a
-  configurable base URL;
-* an independent Schema V5 Ed25519 receipt check before every release;
-* a deterministic hold policy: every outcome other than ``RELEASED`` means the
-  host tool did not run and the controller must hold;
-* key-scrubbed reasons and logs, and an optional JSONL audit trail.
+Composes ramen foundry's :class:`~ramen_foundry.IndustrialAutomationAgent` (or a custom
+:class:`GatePolicy` via ``RamenToolNode``) with a unified keyed/trial/local client,
+Schema V5 Ed25519 receipt verification, deterministic fail-closed holds, key-scrubbed
+logs/reasons, and an optional JSONL audit trail.
 """
 
 from __future__ import annotations
@@ -168,7 +162,7 @@ class RoboticsGate:
         self._clock = clock
         self._sleep = sleep
         self._lock = threading.Lock()
-        self._secrets: tuple[str, ...] = (config.api_key,) if config.api_key else ()
+        self._secrets: tuple[str, ...] = tuple(s for s in (config.api_key, config.provider_key) if s)
         self._owns_client = client is None
         try:
             inner = client if client is not None else _build_client(config)
@@ -185,7 +179,7 @@ class RoboticsGate:
         self._owns_block_store = own_block_store and block_store is not None
         self._blocks = (
             BlockRecorder(block_store, ",".join(self._policy.bundle_ids), self._secrets, logger)
-            if block_store is not None
+            if block_store
             else None
         )
         wrapped = {
@@ -194,7 +188,14 @@ class RoboticsGate:
             )
             for name, tool in tools.items()
         }
-        self._engine = build_engine(self._policy, self._recorder, wrapped, self._public_keys)
+        self._engine = build_engine(
+            self._policy,
+            self._recorder,
+            wrapped,
+            self._public_keys,
+            provider_key=config.provider_key,
+            provider_name=config.provider_name,
+        )
 
     @classmethod
     def from_env(
@@ -490,6 +491,5 @@ def _build_client(config: GateConfig) -> ComplianceClient:
         assert config.api_key is not None
         return RamenClient(config.api_key, base_url=config.base_url, timeout=config.timeout_s)
     if config.mode == "trial":
-        trial: ComplianceClient = TrialComplianceClient(base_url=config.base_url, timeout=config.timeout_s)
-        return trial
+        return TrialComplianceClient(base_url=config.base_url, timeout=config.timeout_s)
     return _LocalOnlyClient()

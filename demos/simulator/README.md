@@ -1,10 +1,11 @@
 # ramen robotics 3D governance simulator
 
-Interactive 100vh Three.js + React Three Fiber 3D governance simulator wired to a localhost
-Python bridge over `src/ramen_robotics/`. Every verdict comes directly from real local
-pre-checks and live ramen ai evaluations with locally verified Schema V5 Ed25519 receipts.
-Every incident and benchmark badge links directly to its primary source (NTSB, NHTSA, OSHA,
-CPUC, FAA, ISO, and peer-reviewed benchmark publications).
+**Powered by [ramen ai](https://ramenai.dev)** — an interactive 100vh Three.js + React Three Fiber
+3D governance simulator and local Operator Console (**3D Viewport** | **System 2 Trace** |
+**Compliance & Audit**) wired to a localhost Python bridge over `src/ramen_robotics/`. Every
+verdict comes directly from real local pre-checks and live ramen ai evaluations with locally
+verified Schema V5 Ed25519 receipts. Every incident and benchmark badge links directly to its
+primary source (NTSB, NHTSA, OSHA, CPUC, FAA, ISO, and peer-reviewed benchmark publications).
 
 ## Included scenarios (8 scenes across Wave 1 & Wave 2)
 
@@ -47,32 +48,54 @@ python demos/simulator/server.py --local --open
 # Keyless public trial (~10 live requests/day per network)
 python demos/simulator/server.py --trial --open
 
-# Production keyed mode (reads RAMEN_API_KEY from process environment only; never .env)
-RAMEN_API_KEY="<your ramen ai api key>" python demos/simulator/server.py --keyed --open
+# Free Evaluation Access via BYOK (signup at https://ramenai.dev) or Enterprise keyed mode
+# Reads RAMEN_API_KEY and optional RAMEN_PROVIDER_KEY / RAMEN_PROVIDER from process env only
+RAMEN_API_KEY="<your ramen ai api key>" \
+RAMEN_PROVIDER_KEY="<your llm provider key>" \
+python demos/simulator/server.py --keyed --open
 ```
 
-Optional CLI flags: `--port 8780`, `--run-dir out/simulator`, `--block-store PATH`,
-`--nav-bundle-id SLUG`, `--mission-bundle-id SLUG`, `--allow-trial-dossier`.
+Optional CLI flags: `--port 8780`, `--run-dir out/simulator`, `--block-store PATH` (defaults to
+gitignored `out/simulator/blocks.sqlite3`), `--nav-bundle-id SLUG`, `--mission-bundle-id SLUG`,
+`--allow-trial-dossier`, `--llm-base-url URL`, `--llm-model NAME`, `--llm-api-key-env ENV`.
 
-## Customising a scenario for your deployment (< 15 minutes)
+## Local operator console views
 
-Integrators and robotics engineering teams can adapt any scenario to a new site or policy
-bundle without changing the simulator shell:
+Switch between three full-viewport views from the top bar (bright light-mode default with Dark toggle):
 
-1. **Edit site geometry, limits, or rules** in `demos/simulator/scenarios/`:
+- **3D Viewport:** Side-by-side `Without Governance` vs `With ramen robotics` playback across all 8
+  scenarios, live custom sandboxes, and paired `.webm` clip recording.
+- **System 2 Trace:** Wired to `src/ramen_robotics/system2_harness/` (`--local` scripted planner or
+  `--keyed` OpenAI-compatible LLM), visualizing `Proposed Action -> BLOCK (steering_directive) ->
+  Autonomous In-Loop Recovery -> RELEASED` alongside live E-STOP / LOTO `allowed_actions` masking.
+- **Compliance & Audit:** Filterable table across `WorkcellJournal`, `SqliteBlockStore`, and
+  `SqliteCheckpointStore`, with 1-click **Verify Ed25519 Receipts**, **Export EU 2023/1230 Dossier**,
+  and live `render_shadow_report()` executive summary cards.
+
+## Visually prototype and test new robot scenarios before physical hardware (< 15 minutes)
+
+Any developer using `src/ramen_robotics/` modules and `system2_harness` can drop a custom robot,
+drone, or collaborative-application workcell into `demos/simulator/` without touching the shell:
+
+1. **Edit or copy a scenario module** in `demos/simulator/scenarios/`:
    - Workcell profile, tooling, PLC envelopes, and issuers: `workcell_profile.py` & `workcell_cases.py`.
    - Warehouse corridors, `OperatingContext`, and authority issuers: `amr_cases.py`.
    - Manipulator `GuardLimits`, keep-out spheres, and skill proposals: `vla_cases.py`, `humanoid_cases.py`, `domestic_cases.py`.
    - Outdoor/urban/airspace `PrismVolume` polygons, keep-out cylinders, and reserves: `mission_cases.py`, `driving_cases.py`, `aerial_cases.py`.
-2. **Point at your policy bundle slug** at launch:
+2. **Register a brand-new scenario (optional):** Implement `ScenarioRunner`, register it in
+   `demos/simulator/session.py`, add a scene plugin to `demos/simulator/frontend/src/scenarios/registry.ts`,
+   and run `npm run build` in `demos/simulator/frontend/`.
+3. **Point at your policy bundle slug** at launch:
    ```bash
-   RAMEN_API_KEY="<your ramen ai api key>" python demos/simulator/server.py --keyed \
+   RAMEN_API_KEY="<your ramen ai api key>" \
+   RAMEN_PROVIDER_KEY="<your llm provider key>" \
+   python demos/simulator/server.py --keyed \
      --nav-bundle-id ramen__industrial_iot_actuation_invariance \
-     --mission-bundle-id ramen__industrial_iot_actuation_invariance \
-     --block-store out/simulator/blocks.sqlite3
+     --mission-bundle-id ramen__industrial_iot_actuation_invariance
    ```
-3. **Verify and record paired clips**:
-   - Use the grouped scenario picker (`◀ / ▶` or dropdown) to switch between all 8 scenes.
-   - Use **Autoplay** to step sequentially through `Without Governance` → `With ramen robotics` → verified `Recovery` on recoverable cases (trial mode asks for confirmation before spending daily requests).
-   - Use **Record ▾** (`Record Pair` or `Record Full Scenario`) to download a 2D-composited `.webm` clip with a live title and status badge directly to your browser Downloads folder (outside git).
-   - Open **Audit** to inspect locally verified Schema V5 Ed25519 receipts, hash-chained journals, and tamper-evident workcell dossiers.
+4. **Verify and record paired clips:**
+   - Use **Autoplay** or **Record ▾** (`Record Pair` / `Record Full Scenario`) directly in the browser.
+   - Or run the optional headed Chromium recorder (requires local `playwright`; never in core `pyproject.toml` or CI) to save `.webm` (and `.mp4` when `ffmpeg` is installed) strictly into gitignored `out/clips/`:
+     ```bash
+     python demos/simulator/record_clips.py --mode local --scenarios workcell,amr_zone --clip-type pair
+     ```

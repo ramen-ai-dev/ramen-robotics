@@ -4,6 +4,7 @@ import { App } from "./App";
 import "./styles/tokens.css";
 import "./styles/hud.css";
 import "./styles/drawer.css";
+import "./styles/console.css";
 
 const rootEl = document.getElementById("root");
 if (rootEl) {

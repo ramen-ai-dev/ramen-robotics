@@ -28,6 +28,8 @@ GateMode = Literal["keyed", "trial", "local"]
 DEFAULT_BASE_URL = "https://api.ramenai.dev"
 CANONICAL_BASE_URLS: tuple[str, ...] = (DEFAULT_BASE_URL, "https://eu.ramenai.dev")
 API_KEY_ENV = "RAMEN_API_KEY"
+PROVIDER_KEY_ENV = "RAMEN_PROVIDER_KEY"
+PROVIDER_NAME_ENV = "RAMEN_PROVIDER"
 BASE_URL_ENV = "RAMEN_BASE_URL"
 ALLOW_CUSTOM_BASE_URL_ENV = "RAMEN_ALLOW_CUSTOM_BASE_URL"
 DEFAULT_TIMEOUT_S = 10.0
@@ -47,6 +49,8 @@ class GateConfig:
     mode: GateMode
     base_url: str = DEFAULT_BASE_URL
     api_key: str | None = field(default=None, repr=False)
+    provider_key: str | None = field(default=None, repr=False)
+    provider_name: str | None = None
     timeout_s: float = DEFAULT_TIMEOUT_S
     deadline_s: float | None = None
     min_interval_s: float = 0.0
@@ -57,8 +61,10 @@ class GateConfig:
             raise GateConfigError(f"unknown gate mode: {self.mode!r}")
         if self.mode == "keyed" and not self.api_key:
             raise GateConfigError("keyed mode needs a non-empty API key")
-        if self.mode != "keyed" and self.api_key is not None:
-            raise GateConfigError(f"{self.mode} mode never carries an API key")
+        if self.mode != "keyed" and (self.api_key is not None or self.provider_key is not None):
+            raise GateConfigError(f"{self.mode} mode never carries an API or provider key")
+        if self.provider_name is not None and not self.provider_key:
+            raise GateConfigError("provider_name requires provider_key")
         _require_positive("timeout_s", self.timeout_s)
         if self.deadline_s is not None:
             _require_positive("deadline_s", self.deadline_s)
@@ -131,10 +137,14 @@ def resolve_config(
     )
     api_key = (env.get(API_KEY_ENV) or "").strip() or None
     if api_key is not None:
+        provider_key = (env.get(PROVIDER_KEY_ENV) or "").strip() or None
+        provider_name = (env.get(PROVIDER_NAME_ENV) or "").strip() or None if provider_key else None
         return GateConfig(
             mode="keyed",
             base_url=url,
             api_key=api_key,
+            provider_key=provider_key,
+            provider_name=provider_name,
             timeout_s=timeout_s,
             deadline_s=deadline_s,
             min_interval_s=0.0 if min_interval_s is None else min_interval_s,

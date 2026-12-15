@@ -5,7 +5,8 @@
 <h1 align="center">ramen robotics</h1>
 
 <p align="center">
-  A signed task-dispatch gate between robot planners and controllers, built on
+  A signed task-dispatch gate between robot planners and controllers — <strong>Powered by
+  <a href="https://ramenai.dev">ramen ai</a></strong> and built on
   <a href="https://github.com/ramen-ai-dev/ramen-foundry">ramen foundry</a>.
 </p>
 
@@ -55,8 +56,10 @@ python demos/industrial_packaging/packaging_cell_demo.py --trial
 python demos/system2_harness_demo/cli.py --local
 ```
 
-With a key from [ramenai.dev](https://ramenai.dev), export `RAMEN_API_KEY` and drop
-`--trial`. A key in the environment always takes precedence.
+With a free Evaluation Access key from [ramenai.dev](https://ramenai.dev), `ramen__industrial_iot_actuation_invariance`
+runs via Bring Your Own Key (BYOK): export `RAMEN_API_KEY` alongside `RAMEN_PROVIDER_KEY` (forwarded
+as `X-Provider-Key`; optional `RAMEN_PROVIDER` selects the inference provider) and drop `--trial`.
+A key in the process environment always takes precedence.
 
 | Demo | What it shows | Live calls |
 |---|---|---|
@@ -119,8 +122,28 @@ Configuration comes from the process environment only:
 | Variable | Effect |
 |---|---|
 | `RAMEN_API_KEY` | Keyed mode. Never logged; scrubbed from every reason and log line. |
+| `RAMEN_PROVIDER_KEY` | Optional BYOK provider key in keyed mode (`X-Provider-Key` header). Scrubbed everywhere; ignored in `--trial` and `--local`. |
+| `RAMEN_PROVIDER` | Optional provider name paired with `RAMEN_PROVIDER_KEY` (`X-Provider` header, e.g. `openai`, `anthropic`, `google`). |
 | `RAMEN_BASE_URL` | `https://api.ramenai.dev` (default) or `https://eu.ramenai.dev`. |
 | `RAMEN_ALLOW_CUSTOM_BASE_URL=1` | Allow any other `https://` origin in `RAMEN_BASE_URL`. |
+
+## Visually prototype and test new robot scenarios before physical hardware
+
+Before deploying a planner or workcell policy to physical hardware, you can prototype a custom
+robot, drone, or collaborative-application scenario inside [demos/simulator/](demos/simulator/README.md)
+in under 15 minutes:
+
+1. **Define site limits and cases:** Copy a case module under `demos/simulator/scenarios/` (for
+   example `workcell_cases.py`, `amr_cases.py`, `vla_cases.py`, or `aerial_cases.py`), adjust
+   your geometry, `GuardLimits`, `PrismVolume`, or `OperatingContext`, and wire it to a
+   `src/ramen_robotics/` gate or `system2_harness` domain module.
+2. **Register the runner and 3D scene:** Add your runner to `demos/simulator/session.py` and
+   register a scene plugin in `demos/simulator/frontend/src/scenarios/registry.ts`.
+3. **Inspect live governance locally:** Launch `python demos/simulator/server.py --local --open`
+   (or `--keyed` with `RAMEN_API_KEY` + `RAMEN_PROVIDER_KEY`) to compare **Without Governance**
+   vs **With ramen robotics** in **3D Viewport**, step through **System 2 Trace** recovery and
+   E-STOP/LOTO tool masking, and verify Ed25519 receipts, shadow summaries, and EU 2023/1230
+   dossiers in **Compliance & Audit**.
 
 Trial receipts (`trial_<uuid>`) verify under the same pinned key, but they come from a
 shared public allowance. `verify_audit_file` reports them unless you pass

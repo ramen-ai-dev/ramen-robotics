@@ -70,8 +70,18 @@ ignores unknown keys and no existing field changes.
 
 ### Out of scope
 
-Per-tool bundle routing (`ToolSpec` can gain a `bundle_ids` override later), bring-your-own
-provider keys, and any change to receipt verification.
+Per-tool bundle routing (`ToolSpec` can gain a `bundle_ids` override later) and any change to
+receipt verification.
+
+### Addendum: BYOK provider key pass-through
+
+Free Evaluation Access and Starter/Professional tiers allow callers to pair `RAMEN_API_KEY`
+with their own LLM provider key (`X-Provider-Key`, plus optional `X-Provider`). `GateConfig`
+and `resolve_config()` accept optional `provider_key` (`repr=False`) and `provider_name` read
+strictly from `RAMEN_PROVIDER_KEY` and `RAMEN_PROVIDER` in keyed mode only (rejected in trial
+and local modes). `RoboticsGate` adds `provider_key` to `self._secrets` so it is scrubbed from
+reasons, logs, audit lines, and `SqliteBlockStore` entries, and forwards both fields to
+`IndustrialAutomationAgent` and `RamenToolNode` via `build_engine()`.
 
 ## Acceptance criteria
 

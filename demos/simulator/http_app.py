@@ -14,9 +14,11 @@ from typing import Any
 from urllib.parse import urlsplit
 
 try:
+    from demos.simulator.console_service import ConsoleService
     from demos.simulator.scenarios.base import SessionError
     from demos.simulator.session import SimulatorSession
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
+    from console_service import ConsoleService  # type: ignore[no-redef]
     from scenarios.base import SessionError  # type: ignore[no-redef]
     from session import SimulatorSession  # type: ignore[no-redef]
 
@@ -107,10 +109,12 @@ class SimulatorApp:
         token: str,
         port: int = 0,
         dist_dir: Path = DIST_DIR,
+        console: ConsoleService | None = None,
     ) -> None:
         if not token:
             raise ValueError("token must be non-empty")
         self.session = session
+        self.console = console if console is not None else ConsoleService(session)
         self.token = token
         self.port = port
         self._static = _load_static_allowlist(dist_dir)
@@ -176,6 +180,24 @@ class SimulatorApp:
             )
         if path == "/api/session":
             return json_response(200, self.session.session_view()) if method == "GET" else _not_allowed("GET")
+        if path == "/api/console/trace":
+            return json_response(200, self.console.trace_view()) if method == "GET" else _not_allowed("GET")
+        if path == "/api/console/trace/run":
+            if method != "POST":
+                return _not_allowed("POST")
+            return json_response(200, self.console.run_trace(_decode_json_object(body)))
+        if path == "/api/console/compliance":
+            return (
+                json_response(200, self.console.compliance_view()) if method == "GET" else _not_allowed("GET")
+            )
+        if path == "/api/console/verify-receipts":
+            if method != "POST":
+                return _not_allowed("POST")
+            return json_response(200, self.console.verify_all_receipts())
+        if path == "/api/console/dossier":
+            if method != "POST":
+                return _not_allowed("POST")
+            return json_response(200, self.console.export_workcell_dossier())
         if match := _CASE_ROUTE.match(path):
             if method != "GET":
                 return _not_allowed("GET")

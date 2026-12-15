@@ -52,8 +52,20 @@ class IndustrialEngine:
 
     preempts_on_local_problem = False
 
-    def __init__(self, client: Any, tools: Mapping[str, BaseTool]) -> None:
-        self._agent = IndustrialAutomationAgent(client=cast(RamenClient, client), tools=tools)
+    def __init__(
+        self,
+        client: Any,
+        tools: Mapping[str, BaseTool],
+        *,
+        provider_key: str | None = None,
+        provider_name: str | None = None,
+    ) -> None:
+        self._agent = IndustrialAutomationAgent(
+            client=cast(RamenClient, client),
+            tools=tools,
+            provider_key=provider_key,
+            provider_name=provider_name,
+        )
 
     @property
     def tool_names(self) -> tuple[str, ...]:
@@ -78,6 +90,9 @@ class ToolNodeEngine:
         client: Any,
         tools: Mapping[str, BaseTool],
         public_keys: Mapping[str, str] | None,
+        *,
+        provider_key: str | None = None,
+        provider_name: str | None = None,
     ) -> None:
         registered = dict(tools)
         if not registered:
@@ -95,6 +110,8 @@ class ToolNodeEngine:
             tools=registered,
             llm_node=END,
             bundle_ids=list(policy.bundle_ids),
+            provider_key=provider_key,
+            provider_name=provider_name,
             public_keys=public_keys,
             shadow_mode=False,
         )
@@ -125,8 +142,13 @@ def build_engine(
     client: Any,
     tools: Mapping[str, BaseTool],
     public_keys: Mapping[str, str] | None,
+    *,
+    provider_key: str | None = None,
+    provider_name: str | None = None,
 ) -> Engine:
     """Pick the engine for ``policy``."""
     if policy.engine == "industrial_agent":
-        return IndustrialEngine(client, tools)
-    return ToolNodeEngine(policy, client, tools, public_keys)
+        return IndustrialEngine(client, tools, provider_key=provider_key, provider_name=provider_name)
+    return ToolNodeEngine(
+        policy, client, tools, public_keys, provider_key=provider_key, provider_name=provider_name
+    )

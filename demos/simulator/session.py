@@ -47,6 +47,8 @@ except ModuleNotFoundError:  # pragma: no cover - direct script execution
     from scenarios.workcell import WorkcellRunner  # type: ignore[no-redef]
 
 API_KEY_ENV = "RAMEN_API_KEY"
+PROVIDER_KEY_ENV = "RAMEN_PROVIDER_KEY"
+PROVIDER_NAME_ENV = "RAMEN_PROVIDER"
 DEFAULT_RUN_ROOT = Path("out") / "simulator"
 MODE_LABELS: dict[Mode, str] = {
     "local": "LOCAL",
@@ -61,13 +63,15 @@ class ModeError(ValueError):
 
 
 def mode_environment(mode: Mode, environ: Mapping[str, str]) -> dict[str, str]:
-    """Read RAMEN_API_KEY strictly from the process environment in keyed mode; strip it otherwise."""
+    """Read RAMEN_API_KEY (and optional BYOK provider vars) strictly in keyed mode; strip otherwise."""
     env = dict(environ)
     if mode == "keyed":
         if not env.get(API_KEY_ENV, "").strip():
             raise ModeError(f"--keyed requires {API_KEY_ENV} in the process environment")
         return env
     env.pop(API_KEY_ENV, None)
+    env.pop(PROVIDER_KEY_ENV, None)
+    env.pop(PROVIDER_NAME_ENV, None)
     return env
 
 
@@ -106,6 +110,8 @@ class SimulatorSession:
         self.mode: Mode = mode
         self.nav_bundle_id = nav_bundle_id
         self.mission_bundle_id = mission_bundle_id
+        self._run_root = Path(run_root)
+        self._environ = dict(environ)
         self._lock = threading.Lock()
         self._block_store_path = Path(block_store_path) if block_store_path is not None else None
         self._block_store: BlockStore | None = (
@@ -234,6 +240,18 @@ class SimulatorSession:
     @property
     def busy(self) -> bool:
         return self._lock.locked()
+
+    @property
+    def run_root(self) -> Path:
+        return self._run_root
+
+    @property
+    def block_store(self) -> BlockStore | None:
+        return self._block_store
+
+    @property
+    def scenario_ids(self) -> tuple[str, ...]:
+        return tuple(self._runners.keys())
 
     def close(self) -> None:
         for runner in self._runners.values():

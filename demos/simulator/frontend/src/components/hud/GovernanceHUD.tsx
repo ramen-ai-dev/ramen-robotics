@@ -1,4 +1,6 @@
 import { deriveVisualGateState, useSimulatorStore } from "../../state/useSimulatorStore";
+import { useConsoleStore } from "../../state/useConsoleStore";
+import { ConsoleOverlay } from "../console/ConsoleOverlay";
 import { AuditDrawer } from "./AuditDrawer";
 import { CaseRail } from "./CaseRail";
 import { CustomSandboxPanel } from "./CustomSandboxPanel";
@@ -32,6 +34,8 @@ export function GovernanceHUD() {
     setDrawerOpen,
     requestCameraReset,
   } = useSimulatorStore();
+  const activeConsoleTab = useConsoleStore((s) => s.activeTab);
+  const setConsoleTab = useConsoleStore((s) => s.setActiveTab);
 
   const activeScenario = session?.scenarios.find((s) => s.scenario_id === activeScenarioId);
   const visualState = deriveVisualGateState(viewMode, ungovernedPlaying, evaluating, lastResult);
@@ -48,7 +52,36 @@ export function GovernanceHUD() {
             <span className="brand-dot" />
             <span>ramen robotics</span>
           </div>
-          <ScenarioPicker />
+          <div className="console-tab-switch" role="tablist" aria-label="Operator console views">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeConsoleTab === "viewport"}
+              className={activeConsoleTab === "viewport" ? "active" : ""}
+              onClick={() => void setConsoleTab("viewport")}
+            >
+              3D Viewport
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeConsoleTab === "trace"}
+              className={activeConsoleTab === "trace" ? "active" : ""}
+              onClick={() => void setConsoleTab("trace")}
+            >
+              System 2 Trace
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeConsoleTab === "compliance"}
+              className={activeConsoleTab === "compliance" ? "active" : ""}
+              onClick={() => void setConsoleTab("compliance")}
+            >
+              Compliance &amp; Audit
+            </button>
+          </div>
+          {activeConsoleTab === "viewport" && <ScenarioPicker />}
         </div>
 
         <div className="mode-toggle" role="group" aria-label="Governance comparison toggle">
@@ -226,6 +259,7 @@ export function GovernanceHUD() {
         </div>
       </footer>
 
+      <ConsoleOverlay />
       <AuditDrawer />
     </div>
   );
