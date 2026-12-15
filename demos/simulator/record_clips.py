@@ -52,8 +52,21 @@ def parse_arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _convert_mp4(webm_path: Path) -> Path | None:
+def _find_ffmpeg() -> str | None:
     ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg:
+        return ffmpeg
+    try:
+        import imageio_ffmpeg
+
+        exe = str(imageio_ffmpeg.get_ffmpeg_exe())
+        return exe if Path(exe).is_file() else None
+    except Exception:
+        return None
+
+
+def _convert_mp4(webm_path: Path) -> Path | None:
+    ffmpeg = _find_ffmpeg()
     if not ffmpeg:
         return None
     mp4_path = webm_path.with_suffix(".mp4")
@@ -66,9 +79,24 @@ def _convert_mp4(webm_path: Path) -> Path | None:
     return mp4_path
 
 
+def _parse_targets(raw: str) -> list[tuple[str, str | None]]:
+    targets: list[tuple[str, str | None]] = []
+    for entry in raw.split(","):
+        cleaned = entry.strip()
+        if not cleaned:
+            continue
+        if ":" in cleaned:
+            sid, cid = cleaned.split(":", 1)
+            targets.append((sid.strip(), cid.strip() or None))
+        else:
+            targets.append((cleaned, None))
+    return targets
+
+
 def _record_in_browser(
     url: str,
-    scenarios: Sequence[str],
+    targets: Sequence[tuple[str, str | None]],
+    titles_by_id: dict[str, str],
     *,
     clip_type: str,
     out_dir: Path,
@@ -84,7 +112,7 @@ def _record_in_browser(
 
     out_dir.mkdir(parents=True, exist_ok=True)
     saved: list[Path] = []
-    menu_label = "Record Current Pair" if clip_type == "pair" else "Record Full Scenario"
+    menu_label = "Record Pair" if clip_type == "pair" else "Record Full Scenario"
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=False)
@@ -93,25 +121,37 @@ def _record_in_browser(
         page.goto(url, wait_until="networkidle")
         page.wait_for_selector(".canvas-layer canvas", timeout=30_000)
 
-        for sid in scenarios:
-            picker = page.locator("select.scenario-select")
-            if picker.count() > 0:
-                picker.select_option(sid)
-                page.wait_for_timeout(800)
-            page.get_by_role("button", name="Record ▾").click()
+        for sid, case_id in targets:
+            title = titles_by_id.get(sid, sid)
+            page.locator("button.picker-trigger").dispatch_event("click")
+            page.locator("div.picker-menu button[role='option']").filter(has_text=title).first.dispatch_event(
+                "click"
+            )
+            page.wait_for_timeout(900)
+            if case_id:
+                num = case_id.replace("case-", "").zfill(2)
+                page.locator("button.case-item").filter(
+                    has=page.locator("span.case-item-num", has_text=num)
+                ).first.dispatch_event("click")
+                page.wait_for_timeout(700)
+            page.get_by_role("button", name="Record ▾").dispatch_event("click")
             with page.expect_download(timeout=timeout_ms) as dl_info:
-                page.get_by_role("button", name=menu_label).click()
-                confirm = page.get_by_role("button", name="Confirm & Run")
+                page.locator("div.picker-menu button.picker-option").filter(
+                    has_text=menu_label
+                ).first.dispatch_event("click")
+                confirm = page.get_by_role("button", name="Confirm", exact=True)
                 if confirm.count() > 0 and confirm.is_visible():
-                    confirm.click()
+                    confirm.dispatch_event("click")
             download = dl_info.value
-            target = out_dir / f"{sid}-{clip_type}-{download.suggested_filename}"
+            suffix = f"{sid}-{case_id}" if case_id else sid
+            target = out_dir / f"{suffix}-{clip_type}-{download.suggested_filename}"
             download.save_as(str(target))
             saved.append(target)
             if convert_mp4:
                 mp4 = _convert_mp4(target)
                 if mp4 is not None:
                     saved.append(mp4)
+            page.wait_for_timeout(600)
         browser.close()
     return saved
 
@@ -122,8 +162,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("ramen clip recorder: run `npm run build` in demos/simulator/frontend/ first", file=sys.stderr)
         return 2
     mode: Mode = args.mode
-    scenarios = [s.strip() for s in args.scenarios.split(",") if s.strip()]
-    if not scenarios:
+    targets = _parse_targets(args.scenarios)
+    if not targets:
         print("ramen clip recorder: --scenarios must list at least one scenario id", file=sys.stderr)
         return 2
 
@@ -134,6 +174,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         run_root=args.run_dir,
         block_store_path=args.run_dir / "blocks.sqlite3",
     )
+    titles_by_id = {
+        str(item["scenario_id"]): str(item["title"]) for item in sim.session_view().get("scenarios", [])
+    }
     try:
         app = SimulatorApp(sim, token=secrets.token_urlsafe(32), console=ConsoleService(sim))
         srv = make_server(app, 0)
@@ -143,7 +186,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             paths = _record_in_browser(
                 url,
-                scenarios,
+                targets,
+                titles_by_id,
                 clip_type=args.clip_type,
                 out_dir=args.out_dir,
                 timeout_ms=int(args.timeout_s * 1000),
