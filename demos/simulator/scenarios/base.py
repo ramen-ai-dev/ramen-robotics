@@ -15,7 +15,7 @@ from ramen_robotics.workcell_gate.journal import GENESIS
 
 Mode = Literal["local", "trial", "keyed"]
 MODES: tuple[Mode, ...] = ("local", "trial", "keyed")
-DEFAULT_BUNDLE_ID = "ramen__industrial_iot_actuation_invariance"
+DEFAULT_BUNDLE_ID = "ramen__amr_navigation_invariance"
 
 
 class SessionError(RuntimeError):

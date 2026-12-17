@@ -28,3 +28,7 @@ RAMEN_API_KEY="<your ramen ai api key>" \
 ```
 
 No `.env` file is read; pass credentials through process environment variables only.
+The navigation reroute scenario defaults to `ramen__amr_navigation_invariance` (override with
+`--nav-bundle-id`, e.g. `ramen__industrial_iot_actuation_invariance`), while the manipulation
+skill scenarios remain on `ramen__industrial_iot_actuation_invariance`. Both bundles are
+available on free BYOK Evaluation Access (`RAMEN_API_KEY` + `RAMEN_PROVIDER_KEY`).

@@ -66,7 +66,12 @@ Every finding is a hold. The layer never allows anything; only a verified live A
 
 The resolved goal, route, standing instruction and any lower-priority directive go to
 `RoboticsGate` as the `dispatch_navigation_goal` tool, through a gate policy (RFC 0005) on a
-named bundle. The payload carries only facts the local layer verified; a release token is
+named bundle. AMR and mobile-navigation demos default to `ramen__amr_navigation_invariance`
+(OSHA 29 C.F.R. §§ 1910.22/178, ISO 3691-4:2023, ANSI/ITSDF B56.5-2024), while
+`nav_policy("ramen__industrial_iot_actuation_invariance")` remains supported as an explicit
+override. Both `ramen__amr_navigation_invariance` and
+`ramen__industrial_iot_actuation_invariance` are available on free BYOK Evaluation Access.
+The payload carries only facts the local layer verified; a release token is
 reduced to its issuer, `seq` and a digest. One evaluation per goal. Nothing runs inside a
 controller loop, and the robot is stationary at the dispatch boundary. A late or failed
 evaluation holds that goal only and does not latch the zone.
@@ -111,8 +116,11 @@ Python 3.10 to 3.13. A container test for the adapter lives outside `testpaths`.
 
 - Which MoveIt 2 goal fields map to `dispatch_manipulation` payload fields.
 - Whether the BehaviorTree.CPP plugin ships here or in a separate repository.
-- Which policy bundle governs operating-instruction overrides; selected for the operating domain by a
-  live probe before the demo documents a default.
+- Default navigation policy bundle (resolved): AMR and mobile-navigation demos default to
+  `ramen__amr_navigation_invariance` (OSHA 29 C.F.R. §§ 1910.22/178, ISO 3691-4:2023,
+  ANSI/ITSDF B56.5-2024); `nav_policy("ramen__industrial_iot_actuation_invariance")` and
+  `--bundle-id ramen__industrial_iot_actuation_invariance` remain supported for backward
+  compatibility. Both bundles are available on free BYOK Evaluation Access.
 
 `ros2_bridge` can record local holds in the opt-in block candidate store through `RoboticsGate.record_local_block` (RFC 0006). The import paths it uses from `workcell_gate` are unchanged.
 

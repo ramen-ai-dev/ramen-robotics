@@ -45,7 +45,12 @@ class MissionGate:
 
 `dispatch_mission_plan` is registered through a custom `GatePolicy` (RFC 0005), the same way
 `ros2_bridge` registers `dispatch_navigation_goal`. It needs no template upstream, and it never
-goes through `dispatch_manipulation`. The caller names the bundle.
+goes through `dispatch_manipulation`. The caller names the bundle: mobile-navigation and mission
+demos default to `ramen__amr_navigation_invariance` (OSHA 29 C.F.R. §§ 1910.22/178,
+ISO 3691-4:2023, ANSI/ITSDF B56.5-2024), while
+`mission_policy("ramen__industrial_iot_actuation_invariance")` remains supported as an explicit
+override. Both `ramen__amr_navigation_invariance` and
+`ramen__industrial_iot_actuation_invariance` are available on free BYOK Evaluation Access.
 
 ### Layer 1: local, deterministic, no network
 
@@ -128,7 +133,12 @@ library path works and the foundry backend raises an error that names the instal
 ## Resolved questions
 
 - Mission payload contract: `dispatch_mission_plan` on a caller-named bundle, no upstream
-  template.
+  template. Mobile-navigation and mission demos default to `ramen__amr_navigation_invariance`
+  (overridable via `--bundle-id` / `--mission-bundle-id`, including
+  `ramen__industrial_iot_actuation_invariance`); the platform-neutral `curate_episodes` library
+  helper retains `ramen__industrial_iot_actuation_invariance` as its backward-compatible default.
+  Both `ramen__amr_navigation_invariance` and `ramen__industrial_iot_actuation_invariance` are
+  available on free BYOK Evaluation Access.
 - Dataset formats: JSONL, CSV (identifiers stay strings) and DataFrame. Parquet is out of scope.
 - Pacing: the gate backend inherits the gate's request spacing. The foundry backend aborts the
   whole run on any failure, so keep trial batches within the daily allowance.

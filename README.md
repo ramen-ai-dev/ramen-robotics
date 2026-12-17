@@ -14,7 +14,10 @@ ramen robotics puts one governed entry point between a planner (a VLA, an LLM or
 scheduler) and the controller that moves a robot. Every resolved manipulation command is
 checked locally against a strict payload contract, evaluated live by the ramen ai
 `ramen__industrial_iot_actuation_invariance` bundle, and released to the controller only
-when a Schema V5 Ed25519 receipt for that exact command verifies on your machine. Every
+when a Schema V5 Ed25519 receipt for that exact command verifies on your machine. AMR,
+mobile-navigation, and mission demos default to the dedicated `ramen__amr_navigation_invariance`
+bundle (OSHA 29 C.F.R. §§ 1910.22/178, ISO 3691-4:2023, ANSI/ITSDF B56.5-2024) while retaining
+full explicit override compatibility with `ramen__industrial_iot_actuation_invariance`. Every
 other outcome is a deterministic hold.
 
 ```
@@ -56,8 +59,10 @@ python demos/industrial_packaging/packaging_cell_demo.py --trial
 python demos/system2_harness_demo/cli.py --local
 ```
 
-With a free Evaluation Access key from [ramenai.dev](https://ramenai.dev), `ramen__industrial_iot_actuation_invariance`
-runs via Bring Your Own Key (BYOK): export `RAMEN_API_KEY` alongside `RAMEN_PROVIDER_KEY` (forwarded
+With a free Evaluation Access key from [ramenai.dev](https://ramenai.dev), both
+`ramen__amr_navigation_invariance` (AMR, mobile navigation, and mission flows) and
+`ramen__industrial_iot_actuation_invariance` (manipulation, workcell, and VLA flows)
+run via Bring Your Own Key (BYOK): export `RAMEN_API_KEY` alongside `RAMEN_PROVIDER_KEY` (forwarded
 as `X-Provider-Key`; optional `RAMEN_PROVIDER` selects the inference provider) and drop `--trial`.
 A key in the process environment always takes precedence.
 

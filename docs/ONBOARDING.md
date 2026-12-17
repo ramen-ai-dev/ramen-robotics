@@ -40,6 +40,8 @@ python -c "import ramen_robotics, ramen_foundry; print(ramen_robotics.__version_
 | Variable | Effect |
 |---|---|
 | `RAMEN_API_KEY` | Keyed mode against your account. Get or manage a key at https://ramenai.dev. Always wins over `--trial`. |
+| `RAMEN_PROVIDER_KEY` | Optional BYOK provider key in keyed mode (`X-Provider-Key` header). Both `ramen__amr_navigation_invariance` and `ramen__industrial_iot_actuation_invariance` are available on free BYOK Evaluation Access. |
+| `RAMEN_PROVIDER` | Optional provider name paired with `RAMEN_PROVIDER_KEY` (`X-Provider` header, e.g. `openai`, `anthropic`, `google`). |
 | `RAMEN_BASE_URL` | `https://api.ramenai.dev` (default) or `https://eu.ramenai.dev`. |
 | `RAMEN_ALLOW_CUSTOM_BASE_URL` | Set to `1` to accept any other `https://` origin in `RAMEN_BASE_URL`. |
 | `CI` | Any non-empty value forces the MuJoCo demo into headless mode. |
@@ -97,7 +99,11 @@ otherwise `local`, where payload checks run and every live dispatch returns
 Tool registry: keys must be a subset of `dispatch_manipulation`, `adjust_plc_setpoint` and
 `mutate_safety_parameter`, and each key must equal the tool's `name`. ramen foundry's
 `IndustrialAutomationAgent` enforces this and evaluates every call against the
-`ramen__industrial_iot_actuation_invariance` bundle with enforcement always on.
+`ramen__industrial_iot_actuation_invariance` bundle with enforcement always on. For AMR,
+mobile-navigation, and mission flows (`ros2_bridge` / `mission_and_data`), pass
+`nav_policy("ramen__amr_navigation_invariance")` or `mission_policy("ramen__amr_navigation_invariance")`
+(OSHA 29 C.F.R. §§ 1910.22/178, ISO 3691-4:2023, ANSI/ITSDF B56.5-2024), or explicitly override with
+`"ramen__industrial_iot_actuation_invariance"`. Both bundles are available on free BYOK Evaluation Access.
 
 ### Outcomes
 
@@ -335,7 +341,9 @@ from ramen_robotics.mission_and_data import MISSION_TOOL_NAME, MissionGate, make
 robotics = RoboticsGate.from_env(
     {MISSION_TOOL_NAME: make_upload_tool(uploader)},  # uploader.upload(mission_id, payload) -> str
     trial=False,
-    policy=mission_policy("<bundle id>"),  # you name the bundle
+    policy=mission_policy(
+        "ramen__amr_navigation_invariance"
+    ),  # or pass ramen__industrial_iot_actuation_invariance
 )
 # telemetry is a PlatformStateProvider and config a MissionGateConfig
 gate = MissionGate(robotics, telemetry, config, journal_path="mission.jsonl")

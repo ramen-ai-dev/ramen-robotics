@@ -70,6 +70,11 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     mode.add_argument("--local", action="store_true", help="dry run, no request (default)")
     mode.add_argument("--keyed", action="store_true", help="live run; needs RAMEN_API_KEY in the environment")
     parser.add_argument(
+        "--bundle-id",
+        default=BUNDLE,
+        help=f"policy bundle for live evaluations (default {BUNDLE})",
+    )
+    parser.add_argument(
         "--keep-sub-tenant", action="store_true", help="skip the final erase of both partitions"
     )
     parser.add_argument(
@@ -100,7 +105,7 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def dry_run(out: Callable[[str], None]) -> int:
+def dry_run(out: Callable[[str], None], *, bundle_id: str = BUNDLE) -> int:
     """Check the scenario data without a request: payload contract, delta and shared key paths."""
     site = Site("dryrun")
     seeds, unseen = site.seeds(), site.unseen()
@@ -126,7 +131,7 @@ def dry_run(out: Callable[[str], None]) -> int:
         f"seeds {len(seeds)}, unseen tasks {len(unseen)}, planned live requests {PLANNED_CALLS} "
         f"plus up to 4 readiness probes (cap {MAX_CALLS})"
     )
-    out(f"tool {TOOL}, bundle {BUNDLE}, one shared argument shape: {len(shapes) == 1}")
+    out(f"tool {TOOL}, bundle {bundle_id}, one shared argument shape: {len(shapes) == 1}")
     out(
         "payload contract, parent domain, tool and key paths: "
         + ("ok" if not problems else "; ".join(problems))
@@ -155,7 +160,7 @@ def main(
             arguments, environ=environ, client=client, out=out, planner=planner, transport=llm_transport
         )
     if not arguments.keyed:
-        return dry_run(out)
+        return dry_run(out, bundle_id=arguments.bundle_id)
     env = os.environ if environ is None else environ
     config = resolve_config(environ=env, deadline_s=arguments.deadline, min_interval_s=arguments.min_interval)
     if config.mode != "keyed":

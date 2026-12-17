@@ -309,7 +309,10 @@ def test_router_static_allowlist_handler_and_loopback_cli(tmp_path: Path) -> Non
         sim.close()
 
     args = server.parse_arguments([])
-    assert args.mode == "local" and args.nav_bundle_id == DEFAULT_BUNDLE_ID
+    assert DEFAULT_BUNDLE_ID == "ramen__amr_navigation_invariance"
+    assert args.mode == "local"
+    assert args.nav_bundle_id == DEFAULT_BUNDLE_ID
+    assert args.mission_bundle_id == DEFAULT_BUNDLE_ID
     with pytest.raises(SystemExit):
         server.parse_arguments(["--host", ALL_INTERFACES])
     assert server.main(["--keyed", "--run-dir", str(tmp_path / "k")], environ={}) == 2

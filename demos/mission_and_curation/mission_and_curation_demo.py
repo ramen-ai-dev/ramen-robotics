@@ -38,7 +38,6 @@ from ramen_robotics.gate import (
 )
 from ramen_robotics.mission_and_data import (
     CURATION_JOURNAL_SCHEMA,
-    DEFAULT_BUNDLE_ID,
     MISSION_JOURNAL_SCHEMA,
     MISSION_TOOL_NAME,
     CurationReport,
@@ -92,6 +91,7 @@ except ModuleNotFoundError:  # pragma: no cover - direct script execution
     )
 
 TITLE = "Mission gating and offline trajectory curation"
+DEFAULT_BUNDLE_ID = "ramen__amr_navigation_invariance"
 DEFAULT_RUN_ROOT = Path("out") / "mission_and_curation"
 DEFAULT_DEADLINE_S = 15.0
 LIVE_OUTCOMES = {Outcome.RELEASED, Outcome.BLOCKED}

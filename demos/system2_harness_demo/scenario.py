@@ -44,6 +44,8 @@ from ramen_robotics.system2_harness import (
 )
 from ramen_robotics.vla_guard import EnvelopeInstaller, GuardLimits, SkillGate, skill_policy
 
+DEFAULT_NAV_BUNDLE_ID = "ramen__amr_navigation_invariance"
+
 
 @dataclass(frozen=True)
 class DemoScenarioResult:
@@ -112,6 +114,7 @@ def run_nav_reroute_scenario(
     work_dir: Path,
     *,
     keyed: bool = False,
+    nav_bundle_id: str = DEFAULT_NAV_BUNDLE_ID,
 ) -> DemoScenarioResult:
     """Run autonomous rerouting around an obstructed corridor."""
     now = time.time()
@@ -131,7 +134,7 @@ def run_nav_reroute_scenario(
     provider = StaticZoneStateProvider(snapshot)
     sink = DeferredHostSink()
     forward_tool = make_forwarding_tool(sink)
-    policy = nav_policy("ramen__industrial_iot_actuation_invariance")
+    policy = nav_policy(nav_bundle_id)
     gate = (
         RoboticsGate.from_env({NAV_TOOL_NAME: forward_tool}, policy=policy)
         if keyed

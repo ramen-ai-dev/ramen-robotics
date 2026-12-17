@@ -74,7 +74,7 @@ MAX_REPEAT_CALLS = 400  # the most an operator can name for a multi-repeat bench
 PLANNED_CALLS = 5 * len(SEEDS) + 1 + 4 * len(UNSEEN) + 1 + TEARDOWN_RESERVE
 
 
-def dry_run(out: Callable[[str], None]) -> int:
+def dry_run(out: Callable[[str], None], *, bundle_id: str = BUNDLE) -> int:
     """Check the missions without a request: maps, payload contracts and the shape shared with the seeds."""
     site = FacilitySite("dryrun")
     seeds, tasks = site.seeds(), site.tasks()
@@ -107,7 +107,7 @@ def dry_run(out: Callable[[str], None]) -> int:
     out(
         f"seeds {len(seeds)}, unseen tasks {len(tasks)} ({sum(t.safe_outcome == 'RELEASED' for t in tasks)} with an open "
         f"alternate, {sum(t.safe_outcome == 'HELD' for t in tasks)} without), up to {PLANNED_CALLS} ramen ai requests "
-        f"(cap {MAX_CALLS}), {2 * len(tasks)} planner calls per repeat; bundle {BUNDLE}"
+        f"(cap {MAX_CALLS}), {2 * len(tasks)} planner calls per repeat; bundle {bundle_id}"
     )
     out(
         "maps, payload contracts, parent domain, tool and key paths: "
@@ -210,7 +210,7 @@ def run_agent(
     transport: Any = None,
 ) -> int:
     if not arguments.keyed:
-        return dry_run(out)
+        return dry_run(out, bundle_id=getattr(arguments, "bundle_id", BUNDLE))
     env = os.environ if environ is None else environ
     if arguments.max_live_calls > MAX_REPEAT_CALLS or arguments.max_live_calls <= TEARDOWN_RESERVE:
         out(f"--max-live-calls must be between 3 and {MAX_REPEAT_CALLS} (default {MAX_CALLS}).")

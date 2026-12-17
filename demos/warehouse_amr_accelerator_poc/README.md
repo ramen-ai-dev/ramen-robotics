@@ -21,7 +21,9 @@ No dotenv file is read, and the key is never printed.
 | 3. Day one | Each of 8 unseen, reworded legs runs once in an empty partition (cold) and once in the seeded one. Seeded recall must score at least 0.75; the lesson's changed path is applied before dispatch. | 32 |
 | 4. Field sync | Blocks the cold side collected, deduplicated in a local SQLite store, are uploaded to the seeded partition. | 1 |
 | 5. Teardown | Both partitions are erased (a partition that was never written to counts as erased). `--keep-sub-tenant` skips this. | 2 |
-Total 55 planned requests plus the readiness probes. `--max-live-calls` defaults to 65 and is the hard cap (two requests are
+Total 55 planned requests plus the readiness probes. `--bundle-id` defaults to
+`ramen__amr_navigation_invariance` (pass `--bundle-id ramen__industrial_iot_actuation_invariance`
+to override). `--max-live-calls` defaults to 65 and is the hard cap (two requests are
 kept back for teardown). Requests are spaced by `--min-interval` (default 2.0 s). `--settle`, `--probe-interval` and `--max-probes` set the readiness wait. The run stops at
 the first unexpected result, never retries a task or a dispatch, and still erases both partitions.
 

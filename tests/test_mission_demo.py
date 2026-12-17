@@ -12,7 +12,6 @@ import pytest
 from demos.mission_and_curation import mission_and_curation_demo as demo
 
 from ramen_robotics.gate import verify_audit_file
-from ramen_robotics.mission_and_data import DEFAULT_BUNDLE_ID
 from ramen_robotics.workcell_gate import read_entries
 from tests.fakes import FAKE_API_KEY, FakeRamenServer
 from tests.test_demos import load
@@ -77,7 +76,8 @@ def test_keyed_run_sends_six_requests_uploads_three_plans_and_keeps_the_allowed_
     assert {r.url.path for r in server.requests} == {"/api/v1/paas/evaluate"}
     tools = [json.loads(json.loads(r.content)["input"]).get("tool", "episode") for r in server.requests]
     assert tools[:3] == ["dispatch_mission_plan"] * 3 and tools[3:] == ["screen_training_episode"] * 3
-    assert all(json.loads(r.content)["bundle_ids"] == [DEFAULT_BUNDLE_ID] for r in server.requests)
+    assert all(json.loads(r.content)["bundle_ids"] == [demo.DEFAULT_BUNDLE_ID] for r in server.requests)
+    assert demo.DEFAULT_BUNDLE_ID == "ramen__amr_navigation_invariance"
     assert (
         "plans uploaded to the stand-in link: 3" in out
         and "KEPT 2, REJECTED_LOCAL 5, REJECTED_LIVE 1, HELD 0" in out
@@ -157,7 +157,7 @@ def test_the_foundry_backend_curates_the_bundled_index(tmp_path: Path) -> None:
     )
     assert code == 0, out
     assert "KEPT 2, REJECTED_LOCAL 5, REJECTED_LIVE 1, HELD 0" in out and len(server.requests) == 3
-    assert all(json.loads(r.content)["bundle_ids"] == [DEFAULT_BUNDLE_ID] for r in server.requests)
+    assert all(json.loads(r.content)["bundle_ids"] == [demo.DEFAULT_BUNDLE_ID] for r in server.requests)
 
 
 def test_a_user_supplied_csv_keeps_string_identifiers(tmp_path: Path) -> None:

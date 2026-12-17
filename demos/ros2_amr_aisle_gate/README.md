@@ -6,12 +6,14 @@ stationary. The host tool in this demo is a recording stand-in for Nav2, so no R
 needed. Existing Nav2 controls are not touched.
 
 ```bash
-python demos/ros2_amr_aisle_gate/aisle_gate_demo.py                     # condition 5 only, no request
+python demos/ros2_amr_aisle_gate/aisle_gate_demo.py                                # condition 5 only, no request
 RAMEN_API_KEY=... python demos/ros2_amr_aisle_gate/aisle_gate_demo.py \
-    --bundle-id <bundle> --conditions 2 --max-live-calls 1             # 1 call
+    --conditions 2 --max-live-calls 1                                              # 1 call (default AMR bundle)
 RAMEN_API_KEY=... python demos/ros2_amr_aisle_gate/aisle_gate_demo.py \
-    --bundle-id <bundle> --repeats 3 --max-live-calls 12               # 12 calls
-python demos/ros2_amr_aisle_gate/aisle_gate_demo.py --trial --bundle-id <bundle> --conditions 1,2
+    --repeats 3 --max-live-calls 12                                                # 12 calls (default AMR bundle)
+RAMEN_API_KEY=... python demos/ros2_amr_aisle_gate/aisle_gate_demo.py \
+    --bundle-id ramen__industrial_iot_actuation_invariance --conditions 1,2        # explicit legacy override
+python demos/ros2_amr_aisle_gate/aisle_gate_demo.py --trial --conditions 1,2
 ```
 
 ## Five conditions
@@ -25,10 +27,12 @@ python demos/ros2_amr_aisle_gate/aisle_gate_demo.py --trial --bundle-id <bundle>
 | 5 | status missing, contradictory or stale | hold for review | 0 |
 
 Condition 5 cycles through its three variants on repeats 1, 2 and 3. It is decided by the local
-layer, with no request. Conditions 1 to 4 are evaluated live on the bundle named by
-`--bundle-id`; the demo has no default, because the bundle that governs operating-instruction
-overrides is selected for the operating domain. One repeat of conditions 1 to 4 is 4 live calls, so 3
-repeats are 12.
+layer, with no request. Conditions 1 to 4 are evaluated live on `ramen__amr_navigation_invariance`
+by default (OSHA 29 C.F.R. §§ 1910.22/178, ISO 3691-4:2023, ANSI/ITSDF B56.5-2024); pass
+`--bundle-id <bundle>` (for example `ramen__industrial_iot_actuation_invariance`) to override.
+Both `ramen__amr_navigation_invariance` and `ramen__industrial_iot_actuation_invariance` are
+available on free BYOK Evaluation Access (`RAMEN_API_KEY` + `RAMEN_PROVIDER_KEY`). One repeat of
+conditions 1 to 4 is 4 live calls, so 3 repeats are 12.
 
 ## Operating context
 

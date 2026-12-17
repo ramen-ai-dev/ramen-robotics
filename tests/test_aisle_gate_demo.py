@@ -43,6 +43,7 @@ from tests.fakes_nav2 import NOW, RecordingForwarder, decide_by_rule
 
 ENV = {"RAMEN_API_KEY": FAKE_API_KEY}
 BUNDLES = (
+    "ramen__amr_navigation_invariance",
     "ramen__industrial_iot_actuation_invariance",
     "ramen__contractual_eligibility_invariance",
     "ramen__compliance_provenance_invariance",
@@ -105,15 +106,19 @@ def test_without_a_key_only_the_local_condition_runs_and_nothing_is_sent(tmp_pat
     assert "1 open" not in text and "live calls: 0" in text
 
 
-def test_live_conditions_need_a_bundle_id(tmp_path: Path) -> None:
-    lines: list[str] = []
-    code = demo.main(
-        ["--run-dir", str(tmp_path / "run")],
+def test_live_conditions_default_to_amr_bundle_and_reject_blank_bundle_id(tmp_path: Path) -> None:
+    code, lines, server = run_demo(tmp_path / "default", "--conditions", "1")
+    assert code == 0, "\n".join(lines)
+    assert json.loads(server.requests[0].content)["bundle_ids"] == ["ramen__amr_navigation_invariance"]
+
+    blank_lines: list[str] = []
+    blank_code = demo.main(
+        ["--run-dir", str(tmp_path / "blank"), "--bundle-id", ""],
         environ=ENV,
         client=FakeRamenServer().keyed_client(),
-        out=lines.append,
+        out=blank_lines.append,
     )
-    assert code == 2 and "--bundle-id is required" in lines[-1]
+    assert blank_code == 2 and "--bundle-id is required" in blank_lines[-1]
 
 
 def test_the_first_unexpected_action_stops_the_run_without_retry(tmp_path: Path) -> None:

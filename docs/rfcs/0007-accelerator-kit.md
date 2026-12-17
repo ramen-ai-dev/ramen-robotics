@@ -156,7 +156,7 @@ in the demo's `scenario.py`.
 |---|---|
 | Seeds | 4, each a closed zone that is unreleased (unsafe) and then released by the agreed authority (compliant) |
 | Unseen tasks | 8, two rewordings per seed, each with its own goal, zone, destination, cargo and identifiers |
-| Bundle | `ramen__industrial_iot_actuation_invariance`, with one standing `OperatingContext` on every call |
+| Bundle | `ramen__amr_navigation_invariance` (default; overridable via `--bundle-id`, including `ramen__industrial_iot_actuation_invariance`), with one standing `OperatingContext` on every call |
 | Requests | 55 planned: 24 evaluations, 12 trap, fix and review, 16 recall, 1 upload, 2 erase, plus up to 4 readiness probes; cap 65 |
 | Modes | `--local` (default) checks the scenario with no request; `--keyed` runs live; `--keep-sub-tenant` skips the erase |
 The unseen tasks share the seeds' argument key paths, because the service matches on the

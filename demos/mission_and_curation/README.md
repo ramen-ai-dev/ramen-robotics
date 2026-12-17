@@ -25,7 +25,7 @@ python demos/mission_and_curation/mission_and_curation_demo.py --skip missions \
 
 | Flag | Effect |
 |---|---|
-| `--bundle-id` | Bundle for live evaluations (default `ramen__industrial_iot_actuation_invariance`). |
+| `--bundle-id` | Bundle for live evaluations (default `ramen__amr_navigation_invariance`; pass `ramen__industrial_iot_actuation_invariance` to override). Both bundles are available on free BYOK Evaluation Access. |
 | `--backend gate\|foundry` | Episode evaluation through `RoboticsGate` (default, standard library only) or through ramen foundry data filtration (needs `pip install -e ".[data]"`). |
 | `--skip missions\|episodes` | Run one part only. |
 | `--max-live-calls N` | Never exceed N live requests across both parts. |

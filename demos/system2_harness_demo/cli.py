@@ -18,12 +18,14 @@ try:
         reroute_script,
     )
     from demos.system2_harness_demo.scenario import (
+        DEFAULT_NAV_BUNDLE_ID,
         DemoScenarioResult,
         run_nav_reroute_scenario,
         run_skill_derate_scenario,
     )
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
     from scenario import (  # type: ignore[no-redef]
+        DEFAULT_NAV_BUNDLE_ID,
         DemoScenarioResult,
         run_nav_reroute_scenario,
         run_skill_derate_scenario,
@@ -66,6 +68,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional environment variable name holding the LLM bearer token (never reads .env).",
     )
     parser.add_argument(
+        "--nav-bundle-id",
+        default=DEFAULT_NAV_BUNDLE_ID,
+        help=f"Policy bundle for the navigation reroute scenario (default {DEFAULT_NAV_BUNDLE_ID}).",
+    )
+    parser.add_argument(
         "--work-dir",
         type=Path,
         default=None,
@@ -86,14 +93,19 @@ def run_demo(argv: Sequence[str] | None = None) -> list[DemoScenarioResult]:
                 api_key_env=args.llm_api_key_env,
             ) as llm:
                 return [
-                    run_nav_reroute_scenario(llm, work_dir, keyed=True),
+                    run_nav_reroute_scenario(llm, work_dir, keyed=True, nav_bundle_id=args.nav_bundle_id),
                     run_skill_derate_scenario(llm, work_dir, keyed=True),
                     run_skill_derate_scenario(
                         llm, work_dir, keyed=True, estop_active=True, name="estop_tool_masking"
                     ),
                 ]
         return [
-            run_nav_reroute_scenario(ScriptedPlannerAdapter(reroute_script()), work_dir, keyed=False),
+            run_nav_reroute_scenario(
+                ScriptedPlannerAdapter(reroute_script()),
+                work_dir,
+                keyed=False,
+                nav_bundle_id=args.nav_bundle_id,
+            ),
             run_skill_derate_scenario(ScriptedPlannerAdapter(derate_script()), work_dir, keyed=False),
             run_skill_derate_scenario(
                 ScriptedPlannerAdapter(estop_masked_script()),

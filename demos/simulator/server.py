@@ -105,9 +105,15 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--run-dir", type=Path, default=DEFAULT_RUN_ROOT, help="audit/journal run directory")
     parser.add_argument("--block-store", type=Path, default=None, help="optional SQLite block store path")
     parser.add_argument(
-        "--nav-bundle-id", default=DEFAULT_BUNDLE_ID, help="policy bundle for Scene 2 nav gate"
+        "--nav-bundle-id",
+        default=DEFAULT_BUNDLE_ID,
+        help=f"policy bundle for Scene 2 nav gate (default {DEFAULT_BUNDLE_ID})",
     )
-    parser.add_argument("--mission-bundle-id", default=DEFAULT_BUNDLE_ID, help="policy bundle for Scene 4")
+    parser.add_argument(
+        "--mission-bundle-id",
+        default=DEFAULT_BUNDLE_ID,
+        help=f"policy bundle for Scenes 4, 7, and 8 mission gates (default {DEFAULT_BUNDLE_ID})",
+    )
     parser.add_argument("--allow-trial-dossier", action="store_true", help="allow trial dossier export")
     parser.add_argument(
         "--llm-base-url",

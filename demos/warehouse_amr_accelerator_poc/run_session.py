@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 from ramen_ai import RamenClient
-from ramen_foundry import INDUSTRIAL_IOT_ACTUATION_INVARIANCE_BUNDLE_ID as BUNDLE
 
 from ramen_robotics.accelerator_kit import (
     BudgetExceeded,
@@ -32,6 +31,7 @@ try:  # repository root on sys.path (tests, editable installs)
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
     from scenario import TOOL  # type: ignore[no-redef]
 
+BUNDLE = "ramen__amr_navigation_invariance"
 DEFAULT_RUN_ROOT = Path("out") / "accelerator_poc"
 TEARDOWN_RESERVE = 2  # one erase per partition
 MAX_CALLS = 65
@@ -84,6 +84,8 @@ def _channel(
     forwarder: RecordingForwarder,
     audit: Path,
     store: SqliteBlockStore | None,
+    *,
+    bundle_id: str = BUNDLE,
 ) -> tuple[Channel, RoboticsGate]:
     recorder = RecordingClient(inner, budget)
     gate = RoboticsGate(
@@ -91,7 +93,7 @@ def _channel(
         config=config,
         audit_path=str(audit),
         client=recorder,
-        policy=nav_policy(BUNDLE),
+        policy=nav_policy(bundle_id),
         block_store=store,
     )
     return Channel(gate, recorder), gate
@@ -105,8 +107,9 @@ def open_session(
     )
     store = SqliteBlockStore(run_dir / "field_blocks.db")
     forwarder = RecordingForwarder()
+    bundle_id = getattr(arguments, "bundle_id", BUNDLE)
     opened = [
-        _channel(inner, config, budget, forwarder, run_dir / "receipts.jsonl", s)
+        _channel(inner, config, budget, forwarder, run_dir / "receipts.jsonl", s, bundle_id=bundle_id)
         for s in (store, store, None)
     ]
     return Session(

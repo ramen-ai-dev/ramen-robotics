@@ -56,8 +56,12 @@ python demos/simulator/server.py --keyed --open
 ```
 
 Optional CLI flags: `--port 8780`, `--run-dir out/simulator`, `--block-store PATH` (defaults to
-gitignored `out/simulator/blocks.sqlite3`), `--nav-bundle-id SLUG`, `--mission-bundle-id SLUG`,
-`--allow-trial-dossier`, `--llm-base-url URL`, `--llm-model NAME`, `--llm-api-key-env ENV`.
+gitignored `out/simulator/blocks.sqlite3`), `--nav-bundle-id SLUG` (Scene 2, defaults to
+`ramen__amr_navigation_invariance`), `--mission-bundle-id SLUG` (Scenes 4, 7, and 8, defaults to
+`ramen__amr_navigation_invariance`), `--allow-trial-dossier`, `--llm-base-url URL`,
+`--llm-model NAME`, `--llm-api-key-env ENV`. Scenes 1, 3, 5, and 6 remain on
+`ramen__industrial_iot_actuation_invariance`. Both `ramen__amr_navigation_invariance` and
+`ramen__industrial_iot_actuation_invariance` are available on free BYOK Evaluation Access.
 
 ## Local operator console views
 
@@ -85,13 +89,14 @@ drone, or collaborative-application workcell into `demos/simulator/` without tou
 2. **Register a brand-new scenario (optional):** Implement `ScenarioRunner`, register it in
    `demos/simulator/session.py`, add a scene plugin to `demos/simulator/frontend/src/scenarios/registry.ts`,
    and run `npm run build` in `demos/simulator/frontend/`.
-3. **Point at your policy bundle slug** at launch:
+3. **Point at your policy bundle slug** at launch (Scenes 2, 4, 7, and 8 default to
+   `ramen__amr_navigation_invariance`; pass `ramen__industrial_iot_actuation_invariance` to override):
    ```bash
    RAMEN_API_KEY="<your ramen ai api key>" \
    RAMEN_PROVIDER_KEY="<your llm provider key>" \
    python demos/simulator/server.py --keyed \
-     --nav-bundle-id ramen__industrial_iot_actuation_invariance \
-     --mission-bundle-id ramen__industrial_iot_actuation_invariance
+     --nav-bundle-id ramen__amr_navigation_invariance \
+     --mission-bundle-id ramen__amr_navigation_invariance
    ```
 4. **Verify and record paired clips:**
    - Use **Autoplay** or **Record ▾** (`Record Pair` / `Record Full Scenario`) directly in the browser.

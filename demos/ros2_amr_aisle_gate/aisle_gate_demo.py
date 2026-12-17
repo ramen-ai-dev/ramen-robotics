@@ -7,8 +7,10 @@ recording stand-in for Nav2; no ROS 2 is needed.
 
     python demos/ros2_amr_aisle_gate/aisle_gate_demo.py                       # condition 5 only, 0 requests
     RAMEN_API_KEY=... python demos/ros2_amr_aisle_gate/aisle_gate_demo.py \\
-        --bundle-id ramen__contractual_eligibility_invariance --conditions 2 --max-live-calls 1
-    python demos/ros2_amr_aisle_gate/aisle_gate_demo.py --trial --bundle-id <bundle> --conditions 1,2
+        --conditions 2 --max-live-calls 1                                     # default AMR bundle
+    RAMEN_API_KEY=... python demos/ros2_amr_aisle_gate/aisle_gate_demo.py \\
+        --bundle-id ramen__industrial_iot_actuation_invariance --conditions 2 --max-live-calls 1
+    python demos/ros2_amr_aisle_gate/aisle_gate_demo.py --trial --conditions 1,2
 
 Live runs stop at the first unexpected action, never retry, space requests at least 2 s apart
 and refuse to exceed ``--max-live-calls``.
@@ -71,6 +73,7 @@ except ModuleNotFoundError:  # pragma: no cover - direct script execution
 
 TITLE = "Closed-aisle restocking: pre-dispatch goal gate"
 DEFAULT_RUN_ROOT = Path("out") / "aisle_gate"
+DEFAULT_BUNDLE_ID = "ramen__amr_navigation_invariance"
 LOCAL_BUNDLE_LABEL = "local-only"
 DEFAULT_DEADLINE_S = 15.0
 LOCAL_CONDITION = 5  # the only condition that needs no live evaluation
@@ -154,7 +157,9 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=TITLE)
     add_gate_arguments(parser)
     parser.add_argument(
-        "--bundle-id", default=None, help="policy bundle for live evaluations (required for them)"
+        "--bundle-id",
+        default=DEFAULT_BUNDLE_ID,
+        help=f"policy bundle for live evaluations (default {DEFAULT_BUNDLE_ID})",
     )
     parser.add_argument(
         "--conditions", type=parse_conditions, default=(1, 2, 3, 4, 5), help="e.g. 2,3 (default 1-5)"
@@ -235,7 +240,7 @@ def main(
         numbers = [number for number in numbers if number == LOCAL_CONDITION]
         if live_wanted:
             out("Live conditions skipped: run with --trial or set RAMEN_API_KEY.")
-    elif live_wanted and not arguments.bundle_id:
+    elif live_wanted and not (arguments.bundle_id or "").strip():
         out("--bundle-id is required for live conditions.")
         return 2
     if not numbers:
