@@ -9,12 +9,6 @@ import threading
 from collections.abc import Mapping
 from typing import Any
 
-from demos.system2_harness_demo.fakes import (
-    ScriptedPlannerAdapter,
-    derate_script,
-    estop_masked_script,
-    reroute_script,
-)
 from ramen_foundry.core.shadow_report import render_shadow_report
 from ramen_foundry.harness import HttpOpenAiLlmAdapter
 
@@ -24,10 +18,29 @@ try:
     from demos.simulator.console_trace import TRACE_SCENARIOS, execute_system2_trace
     from demos.simulator.scenarios.base import SessionError
     from demos.simulator.session import SimulatorSession
+    from demos.system2_harness_demo.fakes import (
+        ScriptedPlannerAdapter,
+        derate_script,
+        estop_masked_script,
+        reroute_script,
+    )
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
+    import importlib.util
+    from pathlib import Path
+
     from console_trace import TRACE_SCENARIOS, execute_system2_trace  # type: ignore[no-redef]
     from scenarios.base import SessionError  # type: ignore[no-redef]
     from session import SimulatorSession  # type: ignore[no-redef]
+
+    _fakes_path = Path(__file__).resolve().parents[1] / "system2_harness_demo" / "fakes.py"
+    _spec = importlib.util.spec_from_file_location("_system2_harness_demo_fakes", _fakes_path)
+    assert _spec is not None and _spec.loader is not None
+    _fakes = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_fakes)
+    ScriptedPlannerAdapter = _fakes.ScriptedPlannerAdapter
+    derate_script = _fakes.derate_script
+    estop_masked_script = _fakes.estop_masked_script
+    reroute_script = _fakes.reroute_script
 
 
 class ConsoleService:

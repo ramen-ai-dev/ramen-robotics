@@ -5,6 +5,9 @@ from __future__ import annotations
 import io
 import json
 import logging
+import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -243,3 +246,42 @@ def test_operator_console_trace_and_compliance_routes(tmp_path: Path) -> None:
         assert dossier.json()["intact"] is True
     finally:
         sim.close()
+
+
+def test_simulator_server_launches_directly_without_pythonpath(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    help_run = subprocess.run(  # noqa: S603 - fixed interpreter and repository script
+        [sys.executable, str(root / "demos" / "simulator" / "server.py"), "--help"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert help_run.returncode == 0, help_run.stderr
+    assert "--nav-bundle-id" in help_run.stdout
+
+    # Also verify ConsoleService + SessionError identity under direct script import (no PYTHONPATH).
+    probe = (
+        f"import sys; sys.path.insert(0, {str(root / 'demos' / 'simulator')!r}); "
+        "import http_app, server, session; "
+        f"sim = session.SimulatorSession('local', environ={{}}, run_root={str(tmp_path / 'r')!r}); "
+        "app = http_app.SimulatorApp(sim, token='tok-1234567890', port=8780); "
+        "r = app.handle('POST', '/api/console/trace/run', {'Host': '127.0.0.1:8780', 'X-Simulator-Token': 'tok-1234567890'}, b'{\"scenario_id\":\"nav_reroute\"}'); "
+        "assert r.status == 200 and r.json()['status'] == 'COMPLETED'; "
+        "bad = app.handle('POST', '/api/console/trace/run', {'Host': '127.0.0.1:8780', 'X-Simulator-Token': 'tok-1234567890'}, b'{\"scenario_id\":\"unknown\"}'); "
+        "assert bad.status == 400; "
+        "sim.close()"
+    )
+    script_run = subprocess.run(  # noqa: S603 - fixed interpreter and inline offline probe
+        [sys.executable, "-c", probe],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert script_run.returncode == 0, script_run.stderr
