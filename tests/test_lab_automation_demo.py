@@ -6,6 +6,7 @@ import base64
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 from decimal import Decimal
@@ -14,9 +15,10 @@ from typing import Any
 
 import httpx
 from demos.lab_automation_gate import lab_gate_demo as demo
+from demos.lab_automation_gate.scenario import seed_lab_environment
 from ramen_ai import RamenClient
 
-from ramen_robotics.gate import Outcome, RoboticsGate, SqliteBlockStore, resolve_config
+from ramen_robotics.gate import Outcome, RoboticsGate, SqliteBlockStore, evaluated_text, resolve_config
 from ramen_robotics.lab_automation import (
     LAB_BUNDLE_ID,
     LAB_TOOL_NAME,
@@ -29,7 +31,10 @@ from ramen_robotics.lab_automation import (
     VesselRecord,
     lab_policy,
     make_lab_tool,
+    run_lab_prechecks,
+    to_lab_dispatch,
 )
+from ramen_robotics.workcell_gate import EvidenceIssuer
 from tests.fakes import FAKE_API_KEY, SIGNING_KEY, TEST_PUBLIC_KEYS, FakeRamenServer, signed_receipt
 
 NOW = 1_800_000_000.0
@@ -184,3 +189,48 @@ def test_demo_launches_directly_without_pythonpath(tmp_path: Path) -> None:
     )
     assert run.returncode == 0, run.stderr
     assert "live_calls=0" in run.stdout
+
+
+def test_demo_step_ids_are_neutral_and_hydrated_payloads_stay_compact(tmp_path: Path) -> None:
+    forbidden_id = re.compile(r"unsafe|safe|violation|block|allow", re.IGNORECASE)
+    with SqliteVesselStateLedger(tmp_path / "audit.sqlite3") as ledger:
+        issuer = EvidenceIssuer("lab-cho-1")
+        policy, cases = seed_lab_environment(ledger, issuer=issuer, now=NOW)
+        assert len(cases) == 12
+        max_bytes = 0
+        for case in cases:
+            assert re.fullmatch(r"STEP-0[1-6][AB]", case.request.step_id), case.request.step_id
+            assert not forbidden_id.search(case.request.step_id), case.request.step_id
+            pre = run_lab_prechecks(case.request, ledger, policy, now=NOW)
+            assert pre.protocol is not None
+            _, payload = to_lab_dispatch(
+                case.request,
+                source=pre.source,
+                target=pre.target,
+                protocol=pre.protocol,
+                approval=pre.approval,
+                lims_domains=pre.lims_domains,
+            )
+            bound_id = payload["authorization_record"].get("bound_step_id", "")
+            assert not forbidden_id.search(str(bound_id)), bound_id
+            for section in payload.values():
+                if isinstance(section, dict):
+                    assert all(v is not None for v in section.values()), section
+            ev_bytes = len(evaluated_text(LAB_TOOL_NAME, payload).encode("utf-8"))
+            max_bytes = max(max_bytes, ev_bytes)
+            assert ev_bytes <= 1850, f"{case.request.step_id}: {ev_bytes} bytes > 1850"
+        assert max_bytes <= 1850
+
+    server = fake_lab_server()
+    subset_lines: list[str] = []
+    assert (
+        demo.main(
+            ["--keyed", "--pairs", "2,6", "--run-dir", str(tmp_path / "subset")],
+            environ={"RAMEN_API_KEY": FAKE_API_KEY},
+            client=server.keyed_client(),
+            out=subset_lines.append,
+        )
+        == 0
+    )
+    assert "live_calls=4" in "\n".join(subset_lines)
+    assert "Released steps: 2" in "\n".join(subset_lines)

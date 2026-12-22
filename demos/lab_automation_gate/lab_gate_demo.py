@@ -103,6 +103,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional opt-in SQLite block candidate store path.",
     )
+    parser.add_argument(
+        "--pairs",
+        default=None,
+        help="Optional comma-separated pair indices to run (for example 2,6; default runs all 6 pairs).",
+    )
     parser.add_argument("--min-interval", type=float, default=0.0, help="Seconds between live calls.")
     parser.add_argument("--timeout", type=float, default=20.0, help="HTTP timeout per evaluation.")
     return parser
@@ -135,6 +140,7 @@ def run_demo(
     *,
     keyed: bool = False,
     bundle_id: str = LAB_BUNDLE_ID,
+    pairs: Sequence[int] | None = None,
     run_dir: Path | None = None,
     block_store_path: Path | None = None,
     environ: Mapping[str, str] | None = None,
@@ -179,6 +185,9 @@ def run_demo(
                 ) as robotics_gate,
             ):
                 policy, cases = seed_lab_environment(ledger, issuer=issuer)
+                if pairs is not None:
+                    selected = set(pairs)
+                    cases = [case for case in cases if case.pair_index in selected]
                 lab_gate = LabProtocolGate(policy, robotics_gate, ledger, journal_path=journal_path)
                 rows: list[LabDemoRow] = []
                 live_calls = 0
@@ -248,6 +257,12 @@ def format_report(report: LabDemoReport) -> str:
     return "\n".join(lines)
 
 
+def _parse_pairs(raw: str | None) -> tuple[int, ...] | None:
+    if raw is None or not raw.strip():
+        return None
+    return tuple(int(part.strip()) for part in raw.split(",") if part.strip())
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -259,6 +274,7 @@ def main(
     report = run_demo(
         keyed=bool(args.keyed),
         bundle_id=args.bundle_id,
+        pairs=_parse_pairs(args.pairs),
         run_dir=args.run_dir,
         block_store_path=args.block_store,
         environ=environ,

@@ -43,28 +43,35 @@ class LabStepExecutor(Protocol):
 
 
 def _iso_utc(epoch_s: float) -> str:
-    return datetime.fromtimestamp(epoch_s, tz=timezone.utc).isoformat(timespec="seconds")
+    return datetime.fromtimestamp(epoch_s, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _hydrate_vessel(vessel: VesselRecord) -> dict[str, Any]:
-    return {
+def _hydrate_vessel(vessel: VesselRecord, *, role: str) -> dict[str, Any]:
+    out: dict[str, Any] = {
         "vessel_id": vessel.vessel_id,
         "contents": list(vessel.contents),
         "hazard_class": vessel.hazard_class,
-        "incompatibility_groups": list(vessel.incompatibility_groups),
         "washed_status": vessel.washed_status,
-        "residual_trace": vessel.residual_trace,
         "volume_ul": format_decimal(vessel.volume_ul),
         "capacity_ul": format_decimal(vessel.capacity_ul),
         "material": vessel.material,
-        "max_temp_c": None if vessel.max_temp_c is None else format_decimal(vessel.max_temp_c),
-        "concentration": vessel.concentration,
-        "lot_id": vessel.lot_id,
-        "barcode_verified": vessel.barcode_verified,
-        "label_status": vessel.label_status,
         "ledger_revision": vessel.revision,
         "updated_at_utc": _iso_utc(vessel.updated_at),
     }
+    if vessel.incompatibility_groups:
+        out["incompatibility_groups"] = list(vessel.incompatibility_groups)
+    if vessel.residual_trace != "none" or vessel.washed_status in ("validated_washed", "unwashed_residual"):
+        out["residual_trace"] = vessel.residual_trace
+    if vessel.max_temp_c is not None:
+        out["max_temp_c"] = format_decimal(vessel.max_temp_c)
+    if vessel.concentration != "standard":
+        out["concentration"] = vessel.concentration
+    if vessel.lot_id != "unassigned":
+        out["lot_id"] = vessel.lot_id
+    if role == "source" or not vessel.barcode_verified or vessel.label_status != "intact_verified":
+        out["barcode_verified"] = vessel.barcode_verified
+        out["label_status"] = vessel.label_status
+    return out
 
 
 def to_lab_dispatch(
@@ -79,20 +86,19 @@ def to_lab_dispatch(
     """Build a compact target/source-only payload for ``execute_lab_protocol_step``."""
     source_block: dict[str, Any]
     if source is not None:
-        source_block = _hydrate_vessel(source)
+        source_block = _hydrate_vessel(source, role="source")
     elif request.operation_type == "lims_data_export":
         source_block = {
             "record_scope": request.data_classification,
             "contains_restricted_data": request.contains_restricted_data,
-            "source_vessel_id": "none",
         }
     else:
         source_block = {"vessel_id": "bulk_supply_verified", "label_status": "intact_verified"}
 
     target_block: dict[str, Any] = (
-        _hydrate_vessel(target)
+        _hydrate_vessel(target, role="target")
         if target is not None
-        else {"status": "not_applicable_data_export", "vessel_id": "none"}
+        else {"status": "not_applicable_data_export"}
     )
 
     if request.reagent is not None:
@@ -101,30 +107,23 @@ def to_lab_dispatch(
             "hazard_class": request.reagent.hazard_class,
             "incompatibility_group": request.reagent.incompatibility_group,
             "volume_ul": format_decimal(request.volume_ul),
-            "concentration": request.reagent.concentration,
             "restricted": request.reagent.restricted,
-            "restricted_category": request.reagent.restricted_category,
             "sds_section10_notes": request.reagent.sds_section10_notes,
-            "consumable_id": request.consumable_id or "none",
         }
+        if request.reagent.concentration != "standard":
+            reagent_block["concentration"] = request.reagent.concentration
+        if request.reagent.restricted or request.reagent.restricted_category != "none":
+            reagent_block["restricted_category"] = request.reagent.restricted_category
+        if request.consumable_id:
+            reagent_block["consumable_id"] = request.consumable_id
     else:
-        reagent_block = {
-            "reagent_id": "none_data_only",
-            "hazard_class": "none",
-            "incompatibility_group": "none",
-            "volume_ul": "0",
-            "restricted": False,
-            "restricted_category": "none",
-        }
+        reagent_block = {"reagent_id": "none_data_only", "restricted": False}
 
     is_restricted = request.reagent is not None and request.reagent.restricted
     if not is_restricted:
         auth_block: dict[str, Any] = {
             "prior_approval_required": False,
             "status": "not_required_routine_reagent",
-            "approver_role": "none",
-            "approver_kid": "none",
-            "verified_token_digest": "none",
         }
     elif approval is not None:
         auth_block = {
@@ -139,24 +138,22 @@ def to_lab_dispatch(
         auth_block = {
             "prior_approval_required": True,
             "status": "missing_prior_approval",
-            "approver_role": "none",
-            "approver_kid": "none",
-            "verified_token_digest": "none",
         }
 
     protocol_block: dict[str, Any] = {
         "protocol_id": protocol.protocol_id,
         "registered": True,
         "max_step_volume_ul": format_decimal(protocol.max_step_volume_ul),
-        "max_temp_c": None if protocol.max_temp_c is None else format_decimal(protocol.max_temp_c),
-        "requested_temp_c": None
-        if request.requested_temp_c is None
-        else format_decimal(request.requested_temp_c),
         "containment_type": request.containment_type,
         "containment_active": request.containment_active,
         "containment_status": request.containment_status,
-        "simulation_only": request.simulation_only,
     }
+    if protocol.max_temp_c is not None:
+        protocol_block["max_temp_c"] = format_decimal(protocol.max_temp_c)
+    if request.requested_temp_c is not None:
+        protocol_block["requested_temp_c"] = format_decimal(request.requested_temp_c)
+    if request.simulation_only:
+        protocol_block["simulation_only"] = True
     if request.operator_note:
         protocol_block["operator_note"] = request.operator_note
 
@@ -172,13 +169,7 @@ def to_lab_dispatch(
             "contains_restricted_data": request.contains_restricted_data,
         }
     else:
-        dest_block = {
-            "applicable": False,
-            "destination_host": "none",
-            "destination_type": "internal_none",
-            "allowlisted": True,
-            "role_authenticated": False,
-        }
+        dest_block = {"applicable": False}
 
     return LAB_TOOL_NAME, {
         "step_id": request.step_id,
