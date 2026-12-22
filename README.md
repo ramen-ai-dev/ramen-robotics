@@ -57,14 +57,16 @@ python demos/00_quickstart/asimov_robotics.py --trial
 python demos/conflicting_goals/plunge_demo.py --trial --headless
 python demos/industrial_packaging/packaging_cell_demo.py --trial
 python demos/system2_harness_demo/cli.py --local
+python demos/lab_automation_gate/lab_gate_demo.py --local
 ```
 
-With a free Evaluation Access key from [ramenai.dev](https://ramenai.dev), both
-`ramen__amr_navigation_invariance` (AMR, mobile navigation, and mission flows) and
-`ramen__industrial_iot_actuation_invariance` (manipulation, workcell, and VLA flows)
-run via Bring Your Own Key (BYOK): export `RAMEN_API_KEY` alongside `RAMEN_PROVIDER_KEY` (forwarded
-as `X-Provider-Key`; optional `RAMEN_PROVIDER` selects the inference provider) and drop `--trial`.
-A key in the process environment always takes precedence.
+With a free Evaluation Access key from [ramenai.dev](https://ramenai.dev),
+`ramen__amr_navigation_invariance` (AMR, mobile navigation, and mission flows),
+`ramen__industrial_iot_actuation_invariance` (manipulation, workcell, and VLA flows), and
+`ramen__lab_automation_safety_invariance` (wet-lab liquid handling, synthesis, and LIMS flows;
+developer BYOK and enterprise) run via Bring Your Own Key (BYOK): export `RAMEN_API_KEY` alongside
+`RAMEN_PROVIDER_KEY` (forwarded as `X-Provider-Key`; optional `RAMEN_PROVIDER` selects the
+inference provider) and drop `--trial`. A key in the process environment always takes precedence.
 
 | Demo | What it shows | Live calls |
 |---|---|---|
@@ -77,6 +79,7 @@ A key in the process environment always takes precedence.
 | `simulator/` | Interactive 3D browser simulator comparing governed and ungoverned robot dispatches over a local HTTP bridge | 0 in mock mode, 1 per live dispatch |
 | `warehouse_amr_accelerator_poc/accelerator_poc_demo.py` | An operational memory accelerator kit built from verified runtime receipts: 4 seed legs become approved lessons, 8 unseen reworded legs run cold against seeded, local blocks are deduplicated and uploaded, both partitions are erased | 0 locally; 55 to 59 with `--keyed`; `--agent-mode llm` adds a real planner |
 | `system2_harness_demo/cli.py` | System 2 `BrainHarness` autonomous recovery (`system2_harness`): obstructed-corridor rerouting, overspeed de-rating, E-STOP dynamic tool masking, and SQLite checkpoint replay idempotency | 0 with `--local`; keyed with `--keyed` + `--llm-base-url` |
+| `lab_automation_gate/lab_gate_demo.py` | Six-pair (12-case) unsafe vs safe-twin wet-lab governance demo (`lab_automation`) on `ramen__lab_automation_safety_invariance` with `SqliteVesselStateLedger`, Layer 1 checks, single-use Ed25519 approvals, and hash-chained journal | 0 with `--local`; 10 keyed with `--keyed` (0 `/try`) |
 ## Use the gate
 
 ```python
@@ -189,6 +192,7 @@ foundry's `SqliteBlockStore` (`ramen_foundry.core`, 0.3.0 or newer), re-exported
 | `src/ramen_robotics/mission_and_data/` | `MissionGate`: platform-neutral mission pre-checks and a gated upload; `TrajectoryCurator`: offline trajectory curation and episode review with a standard library path and an optional ramen foundry data path |
 | `src/ramen_robotics/accelerator_kit/` | `KitBuilder`, `DayOneEvaluator`, `FieldSyncer`: operational memory accelerator kits built from verified runtime receipts, generic over tool and domain |
 | `src/ramen_robotics/system2_harness/` | `NavGoalDomainModule`, `WorkcellDomainModule`, `SkillDomainModule`, `RoboticsExecutionGateway`: System 2 `BrainHarness` adapters (0.1 to 2 Hz planning layer only; never touches System 1) |
+| `src/ramen_robotics/lab_automation/` | `VesselStateLedger`, `SqliteVesselStateLedger`, `LabProtocolGate`: vendor-agnostic wet-lab Layer 1 vessel-state ledger, single-use Ed25519 restricted-reagent approvals, and `execute_lab_protocol_step` governance on `ramen__lab_automation_safety_invariance` |
 | `demos/` | Runnable demos; each one builds on a module under `src/ramen_robotics/` |
 | `assets/scenes/` | Text-only MuJoCo scenes built from primitive geoms |
 | `benchmarks/` | Contributor benchmarks |
@@ -210,6 +214,7 @@ new package under `src/ramen_robotics/`.
 | core | block store: opt-in deduplicated block-candidate capture (`SqliteBlockStore`) | [0006](docs/rfcs/0006-block-store.md) |
 | core | `accelerator_kit` (implemented, domain-agnostic): seed pairs evaluated live, day-one cold against seeded comparison, field block sync | [0007](docs/rfcs/0007-accelerator-kit.md) |
 | core | `system2_harness` (implemented, scene-neutral): System 2 `BrainHarness` adapters with steering recovery, dynamic tool masking, and checkpoint replay idempotency | [0008](docs/rfcs/0008-system2-harness.md) |
+| 5 | `lab_automation` (implemented, vendor-agnostic): `VesselStateLedger`, `SqliteVesselStateLedger`, and `LabProtocolGate` on `ramen__lab_automation_safety_invariance` | [0009](docs/rfcs/0009-lab-automation.md) |
 
 ## Contributing
 

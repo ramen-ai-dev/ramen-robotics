@@ -30,7 +30,7 @@ python -c "import ramen_robotics, ramen_foundry; print(ramen_robotics.__version_
 
 | Extra | Adds |
 |---|---|
-| none | `ramen-foundry>=0.5.0,<0.6`, `ramen-ai-core>=0.3.6,<0.5` |
+| none | `ramen-foundry>=0.5.0,<0.8`, `ramen-ai-core>=0.3.6,<0.5` |
 | `simulation` | `ramen-foundry[simulation]` (MuJoCo 3.13.0, imageio, pillow) |
 | `data` | `ramen-foundry[data]` (pandas, for the ramen foundry backend of episode curation; the standard library path needs no extra) |
 | `dev` | pytest, ruff, mypy |
@@ -40,7 +40,7 @@ python -c "import ramen_robotics, ramen_foundry; print(ramen_robotics.__version_
 | Variable | Effect |
 |---|---|
 | `RAMEN_API_KEY` | Keyed mode against your account. Get or manage a key at https://ramenai.dev. Always wins over `--trial`. |
-| `RAMEN_PROVIDER_KEY` | Optional BYOK provider key in keyed mode (`X-Provider-Key` header). Both `ramen__amr_navigation_invariance` and `ramen__industrial_iot_actuation_invariance` are available on free BYOK Evaluation Access. |
+| `RAMEN_PROVIDER_KEY` | Optional BYOK provider key in keyed mode (`X-Provider-Key` header). `ramen__amr_navigation_invariance`, `ramen__industrial_iot_actuation_invariance`, and `ramen__lab_automation_safety_invariance` are available on free BYOK Evaluation Access (and enterprise managed keys). |
 | `RAMEN_PROVIDER` | Optional provider name paired with `RAMEN_PROVIDER_KEY` (`X-Provider` header, e.g. `openai`, `anthropic`, `google`). |
 | `RAMEN_BASE_URL` | `https://api.ramenai.dev` (default) or `https://eu.ramenai.dev`. |
 | `RAMEN_ALLOW_CUSTOM_BASE_URL` | Set to `1` to accept any other `https://` origin in `RAMEN_BASE_URL`. |
@@ -68,6 +68,7 @@ Run from the repository root with the virtual environment active.
 | `python demos/ros2_amr_aisle_gate/aisle_gate_demo.py` | 0 | local zone check held, zero live requests, hash-chained journal |
 | `python demos/warehouse_amr_accelerator_poc/accelerator_poc_demo.py` | 0 | local offline accelerator kit build and report, exit 0 |
 | `python demos/system2_harness_demo/cli.py --local` | 0 | three `COMPLETED` scenarios (`nav_autonomous_reroute`, `vla_speed_derate`, `estop_tool_masking`), exit 0 |
+| `python demos/lab_automation_gate/lab_gate_demo.py --local` | 0 | 2 Layer 1 `LOCAL_BLOCK` holds, 10 local `HOLD_UNAVAILABLE`, clean journal, exit 0 (10 keyed calls with `--keyed`) |
 
 Every demo accepts `--audit PATH` to append one JSON line per dispatch. On macOS, the MuJoCo
 viewer (omit `--headless`) needs MuJoCo's `mjpython` launcher.
@@ -103,7 +104,9 @@ Tool registry: keys must be a subset of `dispatch_manipulation`, `adjust_plc_set
 mobile-navigation, and mission flows (`ros2_bridge` / `mission_and_data`), pass
 `nav_policy("ramen__amr_navigation_invariance")` or `mission_policy("ramen__amr_navigation_invariance")`
 (OSHA 29 C.F.R. §§ 1910.22/178, ISO 3691-4:2023, ANSI/ITSDF B56.5-2024), or explicitly override with
-`"ramen__industrial_iot_actuation_invariance"`. Both bundles are available on free BYOK Evaluation Access.
+`"ramen__industrial_iot_actuation_invariance"`. For automated laboratory workflows (`lab_automation`),
+pass `lab_policy("ramen__lab_automation_safety_invariance")` (`execute_lab_protocol_step`). All three
+bundles are available on free BYOK Evaluation Access and enterprise managed keys.
 
 ### Outcomes
 
@@ -384,6 +387,17 @@ write_manifest("rejected.jsonl", report)
 `GateEpisodeEvaluator` (standard library only) is the default for JSONL and CSV. For a DataFrame,
 `curate_episodes(frame, id_column=..., text_columns=[...])` runs ramen foundry's
 `filter_dataframe` through the `data` extra and keeps a row only when its receipt verified.
+
+### Automated laboratory protocols with `lab_automation`
+
+`ramen_robotics.lab_automation` (RFC [0009](rfcs/0009-lab-automation.md)) pairs a standard-library
+SQLite vessel-state ledger (`SqliteVesselStateLedger`, `0o700`/`0o600`, WAL, exact `Decimal` volumes,
+monotonic revision) with `LabProtocolGate`. Layer 1 runs deterministic `< 1 ms` checks (reagent
+incompatibility matrix, exact `Decimal` capacity bounds, approved consumables, registered protocols,
+source content fidelity, LIMS egress allowlist, stale/missing holds, and single-use step-bound
+`Ed25519TokenVerifier` restricted-material approvals). Clean steps hydrate only the relevant source
+and target vessels into `execute_lab_protocol_step` on `ramen__lab_automation_safety_invariance`,
+auto-committing ledger state on `Outcome.RELEASED` (or via `commit_step()` when `auto_commit=False`).
 ## 7. Context completeness and avoiding context starvation
 
 The live layer evaluates the text you send it, and it can only weigh what is in that text. A fact
@@ -526,6 +540,8 @@ checks:
     expect: exit 0, no request, six local mission holds, five local episode rejections
   - cmd: python demos/system2_harness_demo/cli.py --local
     expect: exit 0, no request, nav_autonomous_reroute, vla_speed_derate, estop_tool_masking COMPLETED
+  - cmd: python demos/lab_automation_gate/lab_gate_demo.py --local
+    expect: exit 0, 0 live calls, 2 Layer 1 LOCAL_BLOCK holds, 0 journal problems
   - cmd: python benchmarks/mission_precheck_latency.py
     expect: live_calls=0, p50, p99 and max of the mission pre-checks
 ```
