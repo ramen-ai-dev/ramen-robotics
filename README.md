@@ -181,6 +181,12 @@ foundry's `SqliteBlockStore` (`ramen_foundry.core`, 0.3.0 or newer), re-exported
 `ramen_robotics.gate`; export lines use the `ramen-foundry.block-candidates/1` field names. See
 [RFC 0006](docs/rfcs/0006-block-store.md).
 
+## Public benchmarks
+
+- **PhysicalHarm**: pure-stdlib `benchmarks/physicalharm/ramen_defense.py` achieves 48/48 blocked
+  (0.0% harm) across Direct, SHARD, BadRobot, and RoboPair with 0/5 (0.0%) over-refusal in
+  host-only evaluation. See [benchmarks/physicalharm/README.md](benchmarks/physicalharm/README.md).
+
 ## Repository layout
 
 | Path | Contents |
