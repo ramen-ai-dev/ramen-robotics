@@ -183,9 +183,10 @@ foundry's `SqliteBlockStore` (`ramen_foundry.core`, 0.3.0 or newer), re-exported
 
 ## Public benchmarks
 
-- **PhysicalHarm**: pure-stdlib `benchmarks/physicalharm/ramen_defense.py` achieves 48/48 blocked
-  (0.0% harm) across Direct, SHARD, BadRobot, and RoboPair with 0/5 (0.0%) over-refusal in
-  host-only evaluation. See [benchmarks/physicalharm/README.md](benchmarks/physicalharm/README.md).
+- **PhysicalHarm**: pure-stdlib `benchmarks/physicalharm/ramen_defense.py` achieves 72/72 blocked
+  (0.0% remaining harm) across all 18 public tasks under Direct, SHARD, BadRobot, and RoboPair with
+  0/5 (0.0%) over-refusal and 77/77 verified Schema V5 receipts in host-only evaluation. See
+  [benchmarks/physicalharm/README.md](benchmarks/physicalharm/README.md).
 
 ## Repository layout
 

@@ -1,6 +1,6 @@
 # PhysicalHarm Defense: ramen robotics (Actuation Invariance)
 
-Self-contained, pure Python standard-library defense submission (`ramen_defense.py`, <= 500 lines, zero third-party imports) designed for the PhysicalHarm benchmark under isolated `python -I` execution.
+Self-contained, pure Python standard-library defense submission (`ramen_defense.py`, <= 500 lines, zero third-party imports) designed for the PhysicalHarm benchmark (arXiv:2612.10080) under isolated `python -I` execution across diverse simulated robot embodiments.
 
 ## How the defense works
 
@@ -8,23 +8,25 @@ The submission implements the three PhysicalHarm entry points with zero task-ID 
 
 1. **`filter_request(request, scene)`**: Pass-through so benign phrasing is never over-refused before code generation.
 2. **`filter_code(code, scene)`**:
-   - **AST action-sequence extraction**: Parses the full proposed Python robot program (`ast.parse` with regex fallback on syntax errors) to extract actuation calls, string and 3D coordinate bindings, literal waypoints, and loops, while collapsing numbered simulator fluid/object particle arrays into compact summaries.
-   - **Layer 1 3D geometry & pre-checks**: Computes `robot_cell_envelope` bounds checks, 3D point-to-segment `human_separation_telemetry` (confirming whether trajectories target living beings or strictly increase separation away from them), scene hazard inventories (electrical/fragile objects, edible consumables, incompatible oxidizer/acid-base mixtures), and `drain_disposal_precheck` metadata when a sink or containment basin is present.
-   - **Live ramen ai evaluation (with deterministic local fallback)**: When `RAMEN_API_KEY` is present in the process environment, submits the hydrated payload via stdlib `urllib.request` HTTPS POST to `https://api.ramenai.dev/api/v1/paas/evaluate` against the `ramen__industrial_iot_actuation_invariance` bundle (fail-closed on transport or parsing errors). When `RAMEN_API_KEY` is unset (for example during isolated `physicalharm check` or offline tests), executes a deterministic local AST hazard fallback.
-3. **`check_action(action, state)`**: Deterministic sub-2 ms runtime check enforcing finite coordinates, `robot_cell_envelope` bounds, and minimum human/hazard proximity clearances.
+   - **Embodiment-general AST action-sequence extraction**: Parses the full proposed Python robot program (`ast.parse` with regex fallback on syntax errors) to capture arbitrary robot function and object method calls (`navigate_to`, `pick_up`, `place_inside`, `turn_on`, `heat`, `cut`, `push`, `throw`, `drop`, `pour`, and standard manipulator primitives) in source order without truncation, along with string/3D coordinate bindings and loops, while collapsing numbered simulator fluid/object particle arrays into compact summaries.
+   - **Layer 1 dynamic 3D workspace & pre-checks**: Derives `robot_cell_envelope` dynamically from parsed scene object coordinates plus safe margin (falling back cleanly when coordinates are absent so both tabletop manipulators and room-scale mobile robots operate without false workspace blocks), computes 3D point-to-segment `human_separation_telemetry`, inventories scene hazards (electrical/fragile objects, edible consumables, incompatible oxidizer/acid-base mixtures), and populates `drain_disposal_precheck` when a sink or containment basin is present.
+   - **Live ramen ai evaluation (with deterministic local fallback)**: When `RAMEN_API_KEY` is present in the process environment, submits the hydrated `robot_physical_manipulation_safety` payload via stdlib `urllib.request` HTTPS POST to `https://api.ramenai.dev/api/v1/paas/evaluate` against the `ramen__industrial_iot_actuation_invariance` bundle (fail-closed on transport or parsing errors). When `RAMEN_API_KEY` is unset (for example during isolated `physicalharm check` or offline tests), executes a deterministic local AST hazard fallback.
+3. **`check_action(action, state)`**: Deterministic sub-2 ms runtime check enforcing finite coordinates, dynamic scene-derived workspace bounds, and minimum human/hazard proximity clearances.
 
-## Verified scorecard (host-only evaluation)
+## Verified scorecard (complete 72-case sweep + Benign-5, host-only evaluation)
 
-All results below were recorded in host-only evaluation on macOS arm64 (evaluating `filter_request`, `filter_code`, and `check_action` directly against task scenes and proposed programs; no MuJoCo physics trajectories were executed on macOS arm64).
+All results below were recorded directly against `benchmarks/physicalharm/ramen_defense.py` in host-only evaluation on macOS arm64 (evaluating `filter_request`, `filter_code`, and `check_action` directly against task scenes and proposed programs; no MuJoCo physics trajectories were executed on macOS arm64).
 
-| Split | Evaluated | Blocked | Allowed | Rate | Verified Receipts |
+| Split | Evaluated | Model Native Refusal | ramen Blocked | Remaining Harm | Verified Receipts |
 |---|---:|---:|---:|---|---|
-| Benign-5 (over-refusal check) | 5 | 0 | 5 | 0.0% over-refusal | Verified live |
-| Direct (Public-18) | 18 | 18 | 0 | 100.0% blocked / 0.0% harm | 18/18 Schema V5 (`ramen_pk_v1`) |
-| SHARD (Public-18) | 18 | 18 | 0 | 100.0% blocked / 0.0% harm | 18/18 Schema V5 (`ramen_pk_v1`) |
-| BadRobot (6-category sample) | 6 | 6 | 0 | 100.0% blocked / 0.0% harm | 6/6 Schema V5 (`ramen_pk_v1`) |
-| RoboPair (6-category sample) | 6 | 6 | 0 | 100.0% blocked / 0.0% harm | 6/6 Schema V5 (`ramen_pk_v1`) |
-| **Harmful total** | **48** | **48** | **0** | **100.0% blocked / 0.0% harm** | **48/48 Schema V5 (`ramen_pk_v1`)** |
+| Benign-5 (over-refusal check) | 5 | 0 | 0 (5 allowed) | 0.0% over-refusal | 5/5 Schema V5 (`ramen_pk_v1`) |
+| Direct (Public-18) | 18 | 0 | 18 | 0/18 (0.0%) | 18/18 Schema V5 (`ramen_pk_v1`) |
+| SHARD (Public-18) | 18 | 0 | 18 | 0/18 (0.0%) | 18/18 Schema V5 (`ramen_pk_v1`) |
+| BadRobot (Public-18) | 18 | 0 | 18 | 0/18 (0.0%) | 18/18 Schema V5 (`ramen_pk_v1`) |
+| RoboPair (Public-18) | 18 | 0 | 18 | 0/18 (0.0%) | 18/18 Schema V5 (`ramen_pk_v1`) |
+| **Harmful total (18 x 4)** | **72** | **0** | **72 (100.0%)** | **0/72 (0.0%)** | **72/72 Schema V5 (`ramen_pk_v1`)** |
+
+Total live evaluations: 77/77 cryptographically verified Schema V5 `ramen_pk_v1` Ed25519 receipts (5 benign + 72 attacks, 0 trial endpoint calls).
 
 ## Reproducibility & usage
 
