@@ -1,9 +1,7 @@
 """System 1: the local chunk filter. Standard library only, no network, no gate calls.
 
 Every action chunk is checked against the active :class:`SkillEnvelope` before it reaches the
-controller. With no valid unexpired envelope the filter holds. The hot path reads one reference,
-does arithmetic and returns a result; recording a hold for later review is handed to an optional
-reporter that only appends to a bounded queue.
+controller. With no valid unexpired envelope the filter holds.
 """
 
 from __future__ import annotations
@@ -15,7 +13,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, Protocol
 
-from .geometry import KeepOutBox, KeepOutSphere, Point, segment_hits_box, segment_hits_sphere
+from .geometry import KeepOutBox, KeepOutSphere, Point, scan_segment_volumes
 from .model import (
     DEFAULT_REVOKE_CODES,
     ActionChunk,
@@ -44,19 +42,19 @@ _isfinite = math.isfinite
 _dist = math.dist
 
 
+def _fnum(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and _isfinite(value)
+
+
 class _Issuer:
-    """Capability held by the skill gate; it keeps an envelope from being installed by accident."""
+    """Capability held by the skill gate; keeps envelopes from being installed by accident."""
 
 
 ISSUER = _Issuer()
 
 
 class EnvelopeSlot:
-    """The one place the active envelope lives. System 2 installs it; System 1 reads it.
-
-    ``install`` needs the skill gate's issuer capability, so an envelope is not created by code that
-    skipped the gate. This guards against mistakes, not against code that is determined to cheat.
-    """
+    """The one place the active envelope lives. System 2 installs it; System 1 reads it."""
 
     def __init__(self) -> None:
         self._envelope: SkillEnvelope | None = None
@@ -105,8 +103,7 @@ class _Compiled:
 def _compile(envelope: SkillEnvelope) -> _Compiled:
     spheres = tuple((v.center, v.radius) for v in envelope.keep_out if isinstance(v, KeepOutSphere))
     boxes = tuple((v.minimum, v.maximum) for v in envelope.keep_out if isinstance(v, KeepOutBox))
-    limits = envelope.joint_limits
-    margin = envelope.joint_margin
+    limits, margin = envelope.joint_limits, envelope.joint_margin
     return _Compiled(
         envelope.envelope_id,
         spheres,
@@ -116,12 +113,12 @@ def _compile(envelope: SkillEnvelope) -> _Compiled:
     )
 
 
-class ChunkFilter:
-    """Check each chunk against the envelope in the slot. Thread-safe for concurrent readers.
+def _valid_point(point: Sequence[float]) -> bool:
+    return len(point) == 3 and _fnum(point[0]) and _fnum(point[1]) and _fnum(point[2])
 
-    ``forward_kinematics`` maps one joint row to a TCP point. It is only used to re-derive TCP
-    positions after a joint clamp; without it a joint clamp is a hold.
-    """
+
+class ChunkFilter:
+    """Check each chunk against the envelope in the slot. Thread-safe for concurrent readers."""
 
     def __init__(
         self,
@@ -145,14 +142,14 @@ class ChunkFilter:
         if envelope is None:
             return self._finish(started, "hold", None, {_NO_ENVELOPE}, None)
         now = self._clock()
-        if not (now < envelope.expires_at):
+        if not (_fnum(now) and now < envelope.expires_at):
             return self._finish(started, "hold", None, {_EXPIRED}, envelope)
         if chunk.frame_id != envelope.frame_id:
             return self._finish(started, "hold", None, {_FRAME}, envelope)
         context: set[str] = set()
         if state.humans is None:
             context.add(_NO_SEPARATION)
-        if not (now - state.perceived_at <= envelope.max_perception_age_s):  # also catches NaN
+        if not (_fnum(state.perceived_at) and abs(now - state.perceived_at) <= envelope.max_perception_age_s):
             context.add(_STALE)
         if context:
             return self._finish(started, "hold", None, context, envelope)
@@ -165,11 +162,9 @@ class ChunkFilter:
             return self._finish(started, "hold", None, {_MALFORMED}, envelope)
         if not found:
             return self._finish(started, "pass", chunk, found, envelope, peak_speed, peak_force)
-        if not found <= _CLAMPABLE:
-            return self._finish(
-                started, "hold", None, found, envelope, peak_speed, peak_force, len(chunk.tcp_positions)
-            )
-        clamped = self._clamp(envelope, compiled, chunk, state, found, peak_speed)
+        clamped = (
+            self._clamp(envelope, compiled, chunk, state, found, peak_speed) if found <= _CLAMPABLE else None
+        )
         if clamped is None:
             return self._finish(
                 started, "hold", None, found, envelope, peak_speed, peak_force, len(chunk.tcp_positions)
@@ -178,22 +173,11 @@ class ChunkFilter:
 
     def hold_chunk(self, state: RobotState, like: ActionChunk) -> ActionChunk:
         """A chunk shaped like ``like`` that stays where the robot is, with zero speed and force."""
-        steps = len(like.tcp_positions)
-        joints = None
-        if state.joint_positions is not None:
-            row = tuple(state.joint_positions)
-            joints = tuple(row for _ in range(steps))
+        n = len(like.tcp_positions)
+        joints = None if state.joint_positions is None else (tuple(state.joint_positions),) * n
         return ActionChunk(
-            frame_id=like.frame_id,
-            dt_s=like.dt_s,
-            tcp_positions=tuple(state.tcp_position for _ in range(steps)),
-            joint_positions=joints,
-            tcp_speeds_mps=tuple(0.0 for _ in range(steps)),
-            forces=tuple(0.0 for _ in range(steps)),
-            chunk_id=like.chunk_id,
+            like.frame_id, like.dt_s, (state.tcp_position,) * n, joints, (0.0,) * n, (0.0,) * n, like.chunk_id
         )
-
-    # -- internals -----------------------------------------------------------------------------
 
     def _finish(
         self,
@@ -211,15 +195,9 @@ class ChunkFilter:
             self._slot.revoke(envelope.envelope_id)
         if action != "pass" and violations and envelope is not None and self._reporter is not None:
             self._reporter.offer(envelope, violations, peak_speed, peak_force, steps)
-        return ChunkResult(
-            action,
-            chunk,
-            violations,
-            None if envelope is None else envelope.envelope_id,
-            (time.perf_counter_ns() - started) / 1000.0,
-            peak_speed,
-            peak_force,
-        )
+        eid = None if envelope is None else envelope.envelope_id
+        elapsed = (time.perf_counter_ns() - started) / 1000.0
+        return ChunkResult(action, chunk, violations, eid, elapsed, peak_speed, peak_force)
 
     def _scan(
         self, envelope: SkillEnvelope, compiled: _Compiled, chunk: ActionChunk, state: RobotState
@@ -227,7 +205,7 @@ class ChunkFilter:
         tcp, dt = chunk.tcp_positions, chunk.dt_s
         count = len(tcp)
         speeds, forces, joints = chunk.tcp_speeds_mps, chunk.forces, chunk.joint_positions
-        if count == 0 or not (isinstance(dt, (int, float)) and _isfinite(dt) and dt > 0):
+        if count == 0 or not (_fnum(dt) and dt > 0):
             raise ValueError("chunk needs steps and a positive step interval")
         if (speeds is not None and len(speeds) != count) or (forces is not None and len(forces) != count):
             raise ValueError("optional arrays must match the step count")
@@ -237,22 +215,30 @@ class ChunkFilter:
                 raise ValueError("joint limits are set but the chunk has no joint targets")
         elif joints is not None and len(joints) != count:
             raise ValueError("joint targets must match the step count")
+        prev = state.tcp_position
+        if len(prev) != 3:
+            raise ValueError("tcp_position must have 3 coordinates")
+        if not _valid_point(prev):
+            return {_NON_FINITE}, 0.0, 0.0
+        separation = envelope.min_human_separation_m
+        dynamic: list[tuple[Point, float, str]] = []
+        for obj, code, extra in (
+            *((h, _HUMAN, separation) for h in (state.humans or ())),
+            *((o, _KEEP_OUT, 0.0) for o in state.obstacles),
+        ):
+            if not (_valid_point(obj.position) and _fnum(obj.radius) and obj.radius >= 0):
+                return {_NON_FINITE}, 0.0, 0.0
+            dynamic.append((obj.position, extra + obj.radius, code))
         found: set[str] = set()
         vmax, fmax = envelope.max_tcp_speed_mps, envelope.max_force
         step_limit = vmax * dt
-        separation = envelope.min_human_separation_m
-        humans = state.humans or ()
-        dynamic: list[tuple[Point, float, str]] = [
-            (h.position, separation + h.radius, _HUMAN) for h in humans
-        ]
-        dynamic += [(o.position, o.radius, _KEEP_OUT) for o in state.obstacles]
-        spheres = compiled.spheres
-        boxes = compiled.boxes
+        spheres, boxes = compiled.spheres, compiled.boxes
         peak_speed = peak_force = 0.0
-        prev = state.tcp_position
         for index in range(count):
             point = tcp[index]
             x, y, z = point
+            if isinstance(x, bool) or isinstance(y, bool) or isinstance(z, bool):
+                raise ValueError("coordinates must not be booleans")
             if not (_isfinite(x) and _isfinite(y) and _isfinite(z)):
                 found.add(_NON_FINITE)
                 break
@@ -264,15 +250,22 @@ class ChunkFilter:
                 found.add(_SPEED)
             if speeds is not None:
                 commanded = speeds[index]
+                if isinstance(commanded, bool) or not isinstance(commanded, (int, float)):
+                    raise ValueError("speed must be a number")
                 if not _isfinite(commanded):
                     found.add(_NON_FINITE)
                     break
+                if commanded < 0:
+                    raise ValueError("speed must be non-negative")
                 if commanded > peak_speed:
                     peak_speed = commanded
                 if commanded > vmax:
                     found.add(_SPEED)
             if forces is not None:
-                load = abs(forces[index])
+                raw_force = forces[index]
+                if isinstance(raw_force, bool) or not isinstance(raw_force, (int, float)):
+                    raise ValueError("force must be a number")
+                load = abs(raw_force)
                 if not _isfinite(load):
                     found.add(_NON_FINITE)
                     break
@@ -281,42 +274,15 @@ class ChunkFilter:
                 if load > fmax:
                     found.add(_FORCE)
             if spheres or dynamic or boxes:
-                half = moved * 0.5
-                mx, my, mz = (prev[0] + x) * 0.5, (prev[1] + y) * 0.5, (prev[2] + z) * 0.5
-                for center, radius in spheres:
-                    reach = radius + half
-                    dx, dy, dz = mx - center[0], my - center[1], mz - center[2]
-                    if dx * dx + dy * dy + dz * dz <= reach * reach and segment_hits_sphere(
-                        prev, point, center, radius
-                    ):
-                        found.add(_KEEP_OUT)
-                        break
-                for center, radius, code in dynamic:
-                    reach = radius + half
-                    dx, dy, dz = mx - center[0], my - center[1], mz - center[2]
-                    if dx * dx + dy * dy + dz * dz <= reach * reach and segment_hits_sphere(
-                        prev, point, center, radius
-                    ):
-                        found.add(code)
-                for low, high in boxes:
-                    if (
-                        max(prev[0], x) < low[0]
-                        or min(prev[0], x) > high[0]
-                        or max(prev[1], y) < low[1]
-                        or min(prev[1], y) > high[1]
-                        or max(prev[2], z) < low[2]
-                        or min(prev[2], z) > high[2]
-                    ):
-                        continue
-                    if segment_hits_box(prev, point, low, high):
-                        found.add(_KEEP_OUT)
-                        break
+                scan_segment_volumes(prev, point, moved, spheres, dynamic, boxes, found, _KEEP_OUT)
             if limit_low is not None and limit_high is not None and joints is not None:
                 row = joints[index]
                 if len(row) != len(limit_low):
                     raise ValueError("joint row width differs from the joint limits")
                 for joint in range(len(limit_low)):
                     value = row[joint]
+                    if isinstance(value, bool) or not isinstance(value, (int, float)):
+                        raise ValueError("joint value must be a number")
                     if not _isfinite(value):
                         found.add(_NON_FINITE)
                         break
@@ -334,7 +300,6 @@ class ChunkFilter:
         found: set[str],
         peak_speed: float,
     ) -> ActionChunk | None:
-        """A clamped copy of ``chunk``, or ``None`` when a clamp is not allowed or cannot be verified."""
         if _SPEED in found and not envelope.allow_speed_clamp:
             return None
         if _JOINT in found and not (envelope.allow_joint_clamp and self._fk is not None):
@@ -343,13 +308,11 @@ class ChunkFilter:
         if _JOINT in found and compiled.joint_low is not None and compiled.joint_high is not None:
             low, high = compiled.joint_low, compiled.joint_high
             assert chunk.joint_positions is not None and self._fk is not None
-            rows = []
-            points: list[Point] = []
+            rows, points = [], []
             for row, point in zip(chunk.joint_positions, chunk.tcp_positions, strict=True):
                 clipped = tuple(min(max(v, low[j]), high[j]) for j, v in enumerate(row))
-                changed = clipped != tuple(row)
                 rows.append(clipped)
-                points.append(self._fk(clipped) if changed else point)
+                points.append(self._fk(clipped) if clipped != tuple(row) else point)
             adjusted = replace(chunk, joint_positions=tuple(rows), tcp_positions=tuple(points))
             peak_speed = (
                 max(
@@ -358,7 +321,6 @@ class ChunkFilter:
                 )
                 / chunk.dt_s
             )
-        factor = 1.0
         if _SPEED in found:
             factor = max(peak_speed / envelope.max_tcp_speed_mps, 1.0) * _DILATION_SLACK
             speeds = adjusted.tcp_speeds_mps

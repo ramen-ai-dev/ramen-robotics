@@ -50,11 +50,20 @@ DEFAULT_REVOKE_CODES = frozenset(
 )
 
 
-def _positive(value: float, name: str) -> None:
-    if not (isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)):
+def _finite(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _positive(value: object, name: str) -> None:
+    if not _finite(value):
         raise ValueError(f"{name} must be finite")
-    if value <= 0:
+    if float(value) <= 0:  # type: ignore[arg-type]
         raise ValueError(f"{name} must be > 0")
+
+
+def _non_negative(value: object, name: str) -> None:
+    if not _finite(value) or float(value) < 0:  # type: ignore[arg-type]
+        raise ValueError(f"{name} must be finite and >= 0")
 
 
 @dataclass(frozen=True)
@@ -81,17 +90,12 @@ class GuardLimits:
         for name in ("max_tcp_speed_mps", "max_force", "max_perception_age_s", "collaborative_zone_m"):
             _positive(getattr(self, name), name)
         for name in ("min_human_separation_m", "joint_margin"):
-            value = getattr(self, name)
-            if not (isinstance(value, (int, float)) and math.isfinite(value) and value >= 0):
-                raise ValueError(f"{name} must be finite and >= 0")
+            _non_negative(getattr(self, name), name)
         if not self.frame_id.strip():
             raise ValueError("frame_id must be non-blank")
         if self.joint_limits is not None:
             for low, high in self.joint_limits:
-                if (
-                    not (math.isfinite(low) and math.isfinite(high))
-                    or low + self.joint_margin > high - self.joint_margin
-                ):
+                if not (_finite(low) and _finite(high)) or low + self.joint_margin > high - self.joint_margin:
                     raise ValueError("each joint limit needs low + margin <= high - margin")
 
 
@@ -151,6 +155,20 @@ class SkillEnvelope:
     issued_at: float
     expires_at: float
 
+    def __post_init__(self) -> None:
+        for name in ("max_tcp_speed_mps", "max_force", "max_perception_age_s"):
+            _positive(getattr(self, name), name)
+        for name in ("min_human_separation_m", "joint_margin"):
+            _non_negative(getattr(self, name), name)
+        if not (_finite(self.issued_at) and _finite(self.expires_at)):
+            raise ValueError("issued_at and expires_at must be finite")
+        if not isinstance(self.frame_id, str) or not self.frame_id.strip():
+            raise ValueError("frame_id must be non-blank")
+        if self.joint_limits is not None:
+            for low, high in self.joint_limits:
+                if not (_finite(low) and _finite(high)) or low + self.joint_margin > high - self.joint_margin:
+                    raise ValueError("each joint limit needs low + margin <= high - margin")
+
     def to_dict(self) -> dict[str, Any]:
         """A JSON-ready description for logs and audit."""
         return {
@@ -175,6 +193,11 @@ class TrackedObject:
     object_id: str
     position: Point
     radius: float = 0.0
+
+    def __post_init__(self) -> None:
+        if len(self.position) != 3 or not all(_finite(v) for v in self.position):
+            raise ValueError("position must be three finite numbers")
+        _non_negative(self.radius, "radius")
 
 
 @dataclass(frozen=True)

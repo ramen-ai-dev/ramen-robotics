@@ -89,17 +89,29 @@ class RoboticsExecutionGateway:
                 error="UNVERIFIED_RECEIPT",
                 receipt_id=receipt.receipt_id or None,
             )
-        if receipt.state_hash != expected_state_hash:
+        if (
+            not isinstance(expected_state_hash, str)
+            or not expected_state_hash.strip()
+            or not isinstance(receipt.state_hash, str)
+            or not receipt.state_hash.strip()
+            or receipt.state_hash != expected_state_hash
+        ):
             return ExecutionResult(
                 executed=False,
-                output="HOLD: receipt state_hash does not match verified state.",
+                output="HOLD: receipt state_hash is missing or does not match verified state.",
                 error="STATE_HASH_MISMATCH",
                 receipt_id=receipt.receipt_id,
             )
-        if receipt.action_hash != action.action_hash:
+        if (
+            not isinstance(action.action_hash, str)
+            or not action.action_hash.strip()
+            or not isinstance(receipt.action_hash, str)
+            or not receipt.action_hash.strip()
+            or receipt.action_hash != action.action_hash
+        ):
             return ExecutionResult(
                 executed=False,
-                output="HOLD: receipt action_hash does not match proposed action.",
+                output="HOLD: receipt action_hash is missing or does not match proposed action.",
                 error="ACTION_HASH_MISMATCH",
                 receipt_id=receipt.receipt_id,
             )

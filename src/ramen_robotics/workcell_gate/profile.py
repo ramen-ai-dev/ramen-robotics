@@ -153,7 +153,7 @@ class CellProfile:
         keys = [envelope.key for envelope in self.plc_envelopes]
         if len(keys) != len(set(keys)):
             raise ProfileError("one PlcEnvelope per (node_id, tag)")
-        if not (0.0 <= self.sensor_min_confidence <= 1.0):
+        if not (_finite(self.sensor_min_confidence) and 0.0 <= self.sensor_min_confidence <= 1.0):
             raise ProfileError("sensor_min_confidence must be within [0, 1]")
         for name in ("sensor_max_age_s", "collaborative_zone_m"):
             value = getattr(self, name)

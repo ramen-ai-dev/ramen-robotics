@@ -83,6 +83,16 @@ and local modes). `RoboticsGate` adds `provider_key` to `self._secrets` so it is
 reasons, logs, audit lines, and `SqliteBlockStore` entries, and forwards both fields to
 `IndustrialAutomationAgent` and `RamenToolNode` via `build_engine()`.
 
+### Addendum: Audit parity, symlink-safe I/O, and identifier scrubbing
+
+`AuditTrail.append()` creates parent directories with mode `0o700`, opens audit files with
+`O_NOFOLLOW` and `O_BINARY` where supported, and enforces `fchmod(fd, 0o600)`.
+`verify_audit_file()` enforces global uniqueness of `receipt.id`, rejects unevaluated records
+claiming `RELEASED` or `executed=true`, and verifies record-to-receipt parity across `outcome`,
+`executed`, `receipt_id`, `kid`, `receipt_class`, `receipt_verified`, and `tool_name`.
+`RoboticsGate` scrubs `tool_call_id` and all hold reasons consistently across decisions, logs,
+and JSONL audit records.
+
 ## Acceptance criteria
 
 1. The existing test suite passes unchanged with `policy=None`.

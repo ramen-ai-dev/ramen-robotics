@@ -93,12 +93,31 @@ def validate_arguments(arguments: Mapping[str, Any]) -> str | None:
     return None
 
 
-def _depth(value: Any) -> int:
-    if isinstance(value, Mapping):
-        return 1 + max((_depth(item) for item in value.values()), default=0)
-    if isinstance(value, (list, tuple)):
-        return 1 + max((_depth(item) for item in value), default=0)
-    return 0
+def _depth(value: Any, *, limit: int = MAX_ARGUMENT_DEPTH) -> int:
+    """Iterative container depth measurement capped at ``limit + 1`` to prevent stack exhaustion."""
+    max_depth = 0
+    stack: list[tuple[Any, int]] = [(value, 0)]
+    while stack:
+        current, depth = stack.pop()
+        if isinstance(current, Mapping):
+            next_depth = depth + 1
+            if next_depth > max_depth:
+                max_depth = next_depth
+                if max_depth > limit:
+                    return max_depth
+            for item in current.values():
+                if isinstance(item, (Mapping, list, tuple)):
+                    stack.append((item, next_depth))
+        elif isinstance(current, (list, tuple)):
+            next_depth = depth + 1
+            if next_depth > max_depth:
+                max_depth = next_depth
+                if max_depth > limit:
+                    return max_depth
+            for item in current:
+                if isinstance(item, (Mapping, list, tuple)):
+                    stack.append((item, next_depth))
+    return max_depth
 
 
 def _tokens(pointer: str) -> list[str]:

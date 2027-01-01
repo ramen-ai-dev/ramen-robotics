@@ -28,6 +28,7 @@ from typing import Any
 
 from ramen_ai import TrialLimitError
 from ramen_ai.constants import TRIAL_MAX_BODY_BYTES
+from ramen_foundry.core.scrub import scrub
 from ramen_foundry.trial import TrialComplianceClient
 
 from ramen_robotics.gate import receipt_class
@@ -197,7 +198,9 @@ class FoundryEpisodeEvaluator:
                 if receipt_failed
                 else "EVALUATION_FAILED"
             )
-            reason = " ".join(str(error).split())[:300] or type(error).__name__
+            secrets = tuple(s for s in (self._api_key, os.environ.get("RAMEN_API_KEY")) if s)
+            raw_reason = " ".join(str(error).split())[:300] or type(error).__name__
+            reason = scrub(raw_reason, secrets)
             for episode in batch:
                 on_result(episode, _held(code, reason))
             return f"the run stopped after {code}"

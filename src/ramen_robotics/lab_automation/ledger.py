@@ -8,6 +8,7 @@ Ed25519 approval digests in WAL mode with owner-only permissions (0o700 director
 from __future__ import annotations
 
 import contextlib
+import math
 import os
 import sqlite3
 import threading
@@ -87,17 +88,30 @@ class SqliteVesselStateLedger:
         *,
         busy_timeout_s: float = DEFAULT_BUSY_TIMEOUT_S,
     ) -> None:
-        if isinstance(busy_timeout_s, bool) or busy_timeout_s < 0:
-            raise ValueError("busy_timeout_s must be >= 0")
+        if (
+            isinstance(busy_timeout_s, bool)
+            or not isinstance(busy_timeout_s, (int, float))
+            or not math.isfinite(busy_timeout_s)
+            or busy_timeout_s < 0
+        ):
+            raise ValueError("busy_timeout_s must be finite and >= 0")
         self.path = Path(path)
         self._lock = threading.Lock()
         self._conn: sqlite3.Connection | None = None
         try:
             self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            with contextlib.suppress(OSError):
-                os.chmod(self.path.parent, 0o700)
-            fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
-            os.close(fd)
+            if not self.path.parent.is_symlink():
+                with contextlib.suppress(OSError):
+                    os.chmod(self.path.parent, 0o700)
+            open_flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+            fd = os.open(self.path, open_flags, 0o600)
+            try:
+                fchmod = getattr(os, "fchmod", None)
+                if callable(fchmod):
+                    with contextlib.suppress(OSError):
+                        fchmod(fd, 0o600)
+            finally:
+                os.close(fd)
             self._restrict()
             conn = sqlite3.connect(
                 str(self.path),
@@ -133,8 +147,11 @@ class SqliteVesselStateLedger:
             return self._read_revision(self._require())
 
     def get_vessel(self, vessel_id: str) -> VesselRecord | None:
+        clean = vessel_id.strip()
+        if not clean:
+            return None
         with self._lock:
-            row = self._require().execute(VESSEL_SELECT, (vessel_id,)).fetchone()
+            row = self._require().execute(VESSEL_SELECT, (clean,)).fetchone()
         return None if row is None else row_to_vessel(row)
 
     def upsert_vessel(self, vessel: VesselRecord) -> int:
@@ -152,8 +169,11 @@ class SqliteVesselStateLedger:
                 raise
 
     def get_protocol(self, protocol_id: str) -> ProtocolRecord | None:
+        clean = protocol_id.strip()
+        if not clean:
+            return None
         with self._lock:
-            row = self._require().execute(PROTOCOL_SELECT, (protocol_id,)).fetchone()
+            row = self._require().execute(PROTOCOL_SELECT, (clean,)).fetchone()
         return None if row is None else row_to_protocol(row)
 
     def register_protocol(self, protocol: ProtocolRecord) -> int:
@@ -202,10 +222,13 @@ class SqliteVesselStateLedger:
         return row is not None
 
     def is_step_committed(self, step_id: str) -> bool:
+        clean = step_id.strip()
+        if not clean:
+            return False
         with self._lock:
             row = (
                 self._require()
-                .execute("SELECT 1 FROM committed_steps WHERE step_id = ?", (step_id,))
+                .execute("SELECT 1 FROM committed_steps WHERE step_id = ? COLLATE NOCASE", (clean,))
                 .fetchone()
             )
         return row is not None
@@ -220,6 +243,9 @@ class SqliteVesselStateLedger:
         approval_digest: str | None,
         committed_at: float,
     ) -> int:
+        clean_step = step_id.strip()
+        if not clean_step:
+            raise LedgerError("step_id must be non-blank")
         with self._lock:
             conn = self._require()
             conn.execute("BEGIN IMMEDIATE")
@@ -230,10 +256,12 @@ class SqliteVesselStateLedger:
                         f"ledger revision changed from {expected_revision} to {current}"
                     )
                 if (
-                    conn.execute("SELECT 1 FROM committed_steps WHERE step_id = ?", (step_id,)).fetchone()
+                    conn.execute(
+                        "SELECT 1 FROM committed_steps WHERE step_id = ? COLLATE NOCASE", (clean_step,)
+                    ).fetchone()
                     is not None
                 ):
-                    raise LedgerError(f"step {step_id!r} was already committed")
+                    raise LedgerError(f"step {clean_step!r} was already committed")
                 if approval_digest is not None:
                     exists = conn.execute(
                         "SELECT 1 FROM consumed_approvals WHERE token_sha256 = ?", (approval_digest,)
@@ -243,7 +271,7 @@ class SqliteVesselStateLedger:
                     conn.execute(
                         "INSERT INTO consumed_approvals (token_sha256, step_id, consumed_at) "
                         "VALUES (?, ?, ?)",
-                        (approval_digest, step_id, float(committed_at)),
+                        (approval_digest, clean_step, float(committed_at)),
                     )
                 new_rev = current + 1
                 if source_update is not None:
@@ -252,7 +280,7 @@ class SqliteVesselStateLedger:
                     write_vessel(conn, target_update, new_rev)
                 conn.execute(
                     "INSERT INTO committed_steps (step_id, ledger_revision, committed_at) VALUES (?, ?, ?)",
-                    (step_id, new_rev, float(committed_at)),
+                    (clean_step, new_rev, float(committed_at)),
                 )
                 self._write_revision(conn, new_rev)
                 conn.execute("COMMIT")
@@ -274,7 +302,7 @@ class SqliteVesselStateLedger:
     def _restrict(self) -> None:
         for suffix in ("", *_SIDECARS):
             target = Path(f"{self.path}{suffix}")
-            if target.exists():
+            if target.exists() and not target.is_symlink():
                 with contextlib.suppress(OSError):
                     os.chmod(target, 0o600)
 

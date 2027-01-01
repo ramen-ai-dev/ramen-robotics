@@ -115,8 +115,28 @@ def _canonical_fields(receipt: Mapping[str, Any] | None) -> dict[str, Any]:
 def verify_receipts_file(path: Path) -> dict[str, Any]:
     """Re-verify every evaluated Schema V5 receipt on disk against pinned ramen ai public keys."""
     items: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
     for line in read_jsonl(path):
         if line.get("evaluated") is not True:
+            if line.get("outcome") == "RELEASED" or line.get("executed") is True:
+                items.append(
+                    {
+                        "tool_call_id": line.get("tool_call_id"),
+                        "receipt_id": None,
+                        "kid": None,
+                        "schema_version": None,
+                        "payload_hash": None,
+                        "timestamp": None,
+                        "receipt_class": None,
+                        "verdict": line.get("verdict"),
+                        "outcome": line.get("outcome"),
+                        "verified": False,
+                        "problem": "unevaluated entry cannot claim RELEASED or executed",
+                        "steering": line.get("steering"),
+                        "latency_ms": line.get("latency_ms"),
+                        "input_text": None,
+                    }
+                )
             continue
         raw = line.get("receipt")
         receipt = raw if isinstance(raw, dict) else None
@@ -126,18 +146,33 @@ def verify_receipts_file(path: Path) -> dict[str, Any]:
             problem = receipt_problem(receipt, text, allowed=verdict == "ALLOW")
         else:
             problem = "missing verdict or input_text"
+        rid = receipt.get("id") if receipt else None
+        if problem is None and isinstance(rid, str) and rid:
+            if rid in seen_ids:
+                problem = f"duplicate receipt id {rid}"
+            else:
+                seen_ids.add(rid)
+        if (
+            problem is None
+            and verdict == "BLOCK"
+            and (line.get("outcome") == "RELEASED" or line.get("executed") is True)
+        ):
+            problem = "BLOCK verdict cannot record RELEASED or executed"
+        derived_cls = receipt_class(receipt)
+        if problem is None and "receipt_class" in line and line["receipt_class"] != derived_cls:
+            problem = "receipt_class does not match signed receipt class"
         signed = _canonical_fields(receipt)
         items.append(
             {
                 "tool_call_id": line.get("tool_call_id"),
-                "receipt_id": receipt.get("id") if receipt else None,
+                "receipt_id": rid,
                 "kid": receipt.get("kid") if receipt else None,
                 "schema_version": str(signed.get("schema_version"))
                 if signed.get("schema_version") is not None
                 else None,
                 "payload_hash": signed.get("payload_hash"),
                 "timestamp": signed.get("timestamp"),
-                "receipt_class": receipt_class(receipt),
+                "receipt_class": derived_cls,
                 "verdict": verdict,
                 "outcome": line.get("outcome"),
                 "verified": problem is None,

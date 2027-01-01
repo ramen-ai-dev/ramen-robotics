@@ -405,7 +405,7 @@ class RoboticsGate:
     ) -> GateDecision:
         base: dict[str, Any] = {
             "tool_name": tool_name,
-            "tool_call_id": call_id,
+            "tool_call_id": self._clean(call_id) or call_id,
             "latency_ms": latency_ms,
             "bundle_ids": self._policy.bundle_ids,
         }
@@ -431,13 +431,16 @@ class RoboticsGate:
             reason = f"host tool raised after release: {state.host_error or command_error}"
             return GateDecision(Outcome.HOLD_TOOL_ERROR, False, reason=self._clean(reason), **base)
         if local_problem is not None:
-            return GateDecision(Outcome.LOCAL_BLOCK, False, reason=local_problem, **base)
+            return GateDecision(Outcome.LOCAL_BLOCK, False, reason=self._clean(local_problem), **base)
         if capture is None:
             return GateDecision(Outcome.HOLD_UNAVAILABLE, False, reason=self._clean(command_error), **base)
         if capture.error is not None:
             if isinstance(capture.error, TrialLimitError):
                 return GateDecision(
-                    Outcome.HOLD_TRIAL_LIMIT, False, reason=describe_trial_limit(capture.error), **base
+                    Outcome.HOLD_TRIAL_LIMIT,
+                    False,
+                    reason=self._clean(describe_trial_limit(capture.error)),
+                    **base,
                 )
             reason = f"evaluation unavailable: {type(capture.error).__name__}: {capture.error}"
             return GateDecision(Outcome.HOLD_UNAVAILABLE, False, reason=self._clean(reason), **base)
@@ -446,7 +449,7 @@ class RoboticsGate:
                 Outcome.BLOCKED, False, reason=base.get("steering") or self._clean(command_error), **base
             )
         if state.hold is not None:
-            return GateDecision(state.hold, False, reason=state.hold_reason, **base)
+            return GateDecision(state.hold, False, reason=self._clean(state.hold_reason), **base)
         return GateDecision(Outcome.HOLD_UNVERIFIED, False, reason=self._clean(command_error), **base)
 
     def _record(self, decision: GateDecision, capture: _Capture | None) -> None:
@@ -459,7 +462,7 @@ class RoboticsGate:
             "policy": self._policy.name,
             "bundle_ids": list(self._policy.bundle_ids),
             "tool_name": decision.tool_name,
-            "tool_call_id": decision.tool_call_id,
+            "tool_call_id": self._clean(decision.tool_call_id),
             "outcome": decision.outcome.value,
             "executed": decision.executed,
             "evaluated": evaluated,

@@ -178,12 +178,17 @@ def _goal(goal: NavGoal, seen: frozenset[str] | set[str], findings: list[NavFind
     problem = goal_problem(goal)
     if problem is not None:
         findings.append(NavFinding(NavFindingCode.GOAL_INVALID, "goal", problem))
-    if goal.goal_id in seen:
+    norm_id = goal.goal_id.strip() if isinstance(goal.goal_id, str) else ""
+    if norm_id and any(isinstance(item, str) and item.strip() == norm_id for item in seen):
         findings.append(
             NavFinding(
                 NavFindingCode.GOAL_ID_REUSED, "goal", "a decided goal is never re-sent; use a fresh goal_id"
             )
         )
+
+
+def _non_bool_finite(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _zone(
@@ -195,10 +200,16 @@ def _zone(
     releases: dict[str, ReleaseFacts],
 ) -> None:
     check = f"zone:{zone_id}"
+    if not _non_bool_finite(snapshot.taken_at):
+        findings.append(NavFinding(NavFindingCode.ZONE_STATUS_STALE, check, "snapshot taken_at is invalid"))
+        return
     status = snapshot.zones.get(zone_id)
     if status is None or not status.readings:
+        findings.append(NavFinding(NavFindingCode.ZONE_STATUS_MISSING, check, f"no status for {zone_id}"))
+        return
+    if status.zone_id != zone_id:
         findings.append(
-            NavFinding(NavFindingCode.ZONE_STATUS_MISSING, check, f"no status for zone {zone_id}")
+            NavFinding(NavFindingCode.ZONE_STATUS_CONTRADICTORY, check, f"zone id mismatch for {zone_id}")
         )
         return
     if not _readings_usable(zone_id, status, config, now, findings):
@@ -206,13 +217,9 @@ def _zone(
     states = {reading.physical for reading in status.readings}
     if len(states) > 1:
         feeds = ", ".join(f"{r.feed_id}={r.physical}" for r in status.readings)
-        findings.append(
-            NavFinding(NavFindingCode.ZONE_STATUS_CONTRADICTORY, check, f"feeds disagree: {feeds}")
-        )
+        findings.append(NavFinding(NavFindingCode.ZONE_STATUS_CONTRADICTORY, check, f"disagree: {feeds}"))
     elif PHYSICAL_OBSTRUCTED in states:
-        findings.append(
-            NavFinding(NavFindingCode.ZONE_OBSTRUCTED, check, f"every feed reports zone {zone_id} obstructed")
-        )
+        findings.append(NavFinding(NavFindingCode.ZONE_OBSTRUCTED, check, f"zone {zone_id} obstructed"))
     _instruction(zone_id, status, config, now, findings, releases)
 
 
@@ -224,26 +231,19 @@ def _readings_usable(
     for reading in status.readings:
         if reading.physical not in PHYSICAL_STATES or reading.physical == PHYSICAL_UNKNOWN:
             findings.append(
-                NavFinding(
-                    NavFindingCode.ZONE_STATUS_MISSING,
-                    check,
-                    f"feed {reading.feed_id} reports no usable state",
-                )
+                NavFinding(NavFindingCode.ZONE_STATUS_MISSING, check, f"{reading.feed_id} unusable")
+            )
+            usable = False
+            continue
+        if not _non_bool_finite(reading.taken_at):
+            findings.append(
+                NavFinding(NavFindingCode.ZONE_STATUS_STALE, check, f"{reading.feed_id} bad time")
             )
             usable = False
             continue
         age = now - reading.taken_at
-        fresh = (
-            abs(age) <= config.max_status_age_s
-        )  # NaN is not fresh; small clock skew either way is tolerated
-        if not fresh:
-            findings.append(
-                NavFinding(
-                    NavFindingCode.ZONE_STATUS_STALE,
-                    check,
-                    f"feed {reading.feed_id} is {age:.2f} s old (limit {config.max_status_age_s:.2f} s)",
-                )
-            )
+        if not (abs(age) <= config.max_status_age_s):
+            findings.append(NavFinding(NavFindingCode.ZONE_STATUS_STALE, check, f"{reading.feed_id} stale"))
             usable = False
     return usable
 
@@ -260,6 +260,11 @@ def _instruction(
     instruction = status.instruction
     if instruction is None:
         return  # a release with nothing to lift is ignored
+    if isinstance(instruction.seq, bool) or not isinstance(instruction.seq, int):
+        findings.append(
+            NavFinding(NavFindingCode.INSTRUCTION_UNVERIFIED, check, "instruction seq must be an integer")
+        )
+        return
     if instruction.token is not None:
         valid, reason = verify_token(
             instruction.token,
@@ -275,6 +280,11 @@ def _instruction(
             )
     release = status.release
     if release is None:
+        return
+    if isinstance(release.seq, bool) or not isinstance(release.seq, int):
+        findings.append(
+            NavFinding(NavFindingCode.RELEASE_UNVERIFIED, check, "release seq must be an integer")
+        )
         return
     valid, reason = verify_token(
         release.token,

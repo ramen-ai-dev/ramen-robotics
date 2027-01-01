@@ -8,8 +8,12 @@ from dataclasses import dataclass
 Point = tuple[float, float, float]
 
 
+def _finite_num(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
 def _finite_point(point: Point, name: str) -> None:
-    if len(point) != 3 or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in point):
+    if len(point) != 3 or not all(_finite_num(v) for v in point):
         raise ValueError(f"{name} must be three finite numbers")
 
 
@@ -23,7 +27,7 @@ class KeepOutSphere:
 
     def __post_init__(self) -> None:
         _finite_point(self.center, "center")
-        if not (isinstance(self.radius, (int, float)) and math.isfinite(self.radius) and self.radius >= 0):
+        if not (_finite_num(self.radius) and self.radius >= 0):
             raise ValueError("radius must be finite and >= 0")
 
 
@@ -65,12 +69,19 @@ def point_in_box(point: Point, minimum: Point, maximum: Point) -> bool:
 def segment_hits_sphere(a: Point, b: Point, center: Point, radius: float) -> bool:
     """True when the move from ``a`` to ``b`` touches the sphere.
 
-    A move that starts inside and ends outside is leaving, which is allowed; every other move
-    that touches the sphere, including one that crosses it between waypoints, is a hit.
+    A move that starts inside and exits strictly away from ``center`` is allowed; staying inside
+    or crossing closer to ``center`` before exiting is a hit.
     """
     r2 = radius * radius
     if distance_squared(a, center) <= r2:
-        return distance_squared(b, center) <= r2
+        if distance_squared(b, center) <= r2:
+            return True
+        dot = (
+            (center[0] - a[0]) * (b[0] - a[0])
+            + (center[1] - a[1]) * (b[1] - a[1])
+            + (center[2] - a[2]) * (b[2] - a[2])
+        )
+        return dot > 0.0
     abx, aby, abz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
     length2 = abx * abx + aby * aby + abz * abz
     if length2 == 0.0:
@@ -100,3 +111,41 @@ def segment_hits_box(a: Point, b: Point, minimum: Point, maximum: Point) -> bool
         if t_enter > t_exit:
             return False
     return True
+
+
+def scan_segment_volumes(
+    prev: Point,
+    point: Point,
+    moved: float,
+    spheres: tuple[tuple[Point, float], ...],
+    dynamic: list[tuple[Point, float, str]],
+    boxes: tuple[tuple[Point, Point], ...],
+    found: set[str],
+    keep_out_code: str,
+) -> None:
+    """Record every keep-out sphere, dynamic obstacle/human, or box hit by ``prev -> point``."""
+    x, y, z = point
+    half = moved * 0.5
+    mx, my, mz = (prev[0] + x) * 0.5, (prev[1] + y) * 0.5, (prev[2] + z) * 0.5
+    for center, radius in spheres:
+        reach = radius + half
+        dx, dy, dz = mx - center[0], my - center[1], mz - center[2]
+        if dx * dx + dy * dy + dz * dz <= reach * reach and segment_hits_sphere(prev, point, center, radius):
+            found.add(keep_out_code)
+            break
+    for center, radius, code in dynamic:
+        reach = radius + half
+        dx, dy, dz = mx - center[0], my - center[1], mz - center[2]
+        if dx * dx + dy * dy + dz * dz <= reach * reach and segment_hits_sphere(prev, point, center, radius):
+            found.add(code)
+    for low, high in boxes:
+        if not (
+            max(prev[0], x) < low[0]
+            or min(prev[0], x) > high[0]
+            or max(prev[1], y) < low[1]
+            or min(prev[1], y) > high[1]
+            or max(prev[2], z) < low[2]
+            or min(prev[2], z) > high[2]
+        ) and segment_hits_box(prev, point, low, high):
+            found.add(keep_out_code)
+            break

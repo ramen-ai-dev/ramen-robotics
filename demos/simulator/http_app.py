@@ -82,7 +82,7 @@ def error_response(
 def _load_static_allowlist(dist_dir: Path) -> dict[str, tuple[bytes, str]]:
     """Build a strict in-memory allowlist from Vite's dist/ output."""
     index = dist_dir / "index.html"
-    if not index.is_file():
+    if not index.is_file() or index.is_symlink():
         return {}
     files: dict[str, tuple[bytes, str]] = {
         "/": (index.read_bytes(), STATIC_MIME[".html"]),
@@ -131,13 +131,20 @@ class SimulatorApp:
         lowered = {k.lower(): v for k, v in headers.items()}
         if lowered.get("host") not in self.allowed_hosts:
             return error_response(403, "host_not_allowed", f"open http://{BIND_HOST}:{self.port}/")
+        fetch_site = lowered.get("sec-fetch-site")
+        if fetch_site is not None and fetch_site.strip().lower() not in ("same-origin", "none"):
+            return error_response(403, "cross_site_refused", "cross-site requests are refused")
         if len(body) > MAX_BODY_BYTES:
             return error_response(413, "body_too_large", f"bodies are limited to {MAX_BODY_BYTES} bytes")
         path = urlsplit(target).path
+        origin = lowered.get("origin")
+        if (
+            (method == "POST" or path.startswith("/api/"))
+            and origin is not None
+            and origin not in self.allowed_origins
+        ):
+            return error_response(403, "origin_not_allowed", "cross-origin requests are refused")
         if method == "POST":
-            origin = lowered.get("origin")
-            if origin is not None and origin not in self.allowed_origins:
-                return error_response(403, "origin_not_allowed", "cross-origin requests are refused")
             supplied = lowered.get(TOKEN_HEADER, "").encode("utf-8")
             if not hmac.compare_digest(supplied, self.token.encode("utf-8")):
                 return error_response(403, "token_required", "reload the simulator page")

@@ -5,9 +5,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from decimal import Decimal
-from urllib.parse import urlsplit
 
-from .approvals import ApprovalFacts, verify_restricted_approval
+from .approvals import ApprovalFacts, normalize_lims_host, verify_restricted_approval
 from .ledger import VesselStateLedger
 from .model import (
     LabFinding,
@@ -42,20 +41,7 @@ class PrecheckResult:
     lims_domains: frozenset[str]
 
 
-def normalize_lims_host(raw: str | None) -> str | None:
-    """Extract a normalized lowercase hostname from a bare host or HTTPS URL, else None."""
-    if not isinstance(raw, str) or not raw.strip():
-        return None
-    text = raw.strip()
-    if "://" in text:
-        parts = urlsplit(text)
-        if parts.scheme.lower() != "https" or not parts.hostname:
-            return None
-        return parts.hostname.lower()
-    if any(ch in text for ch in ("/", " ", "?", "#", "@")):
-        return None
-    host = text.split(":", 1)[0].strip().lower()
-    return host or None
+__all__ = ["PrecheckResult", "normalize_lims_host", "run_lab_prechecks"]
 
 
 def run_lab_prechecks(
@@ -64,26 +50,40 @@ def run_lab_prechecks(
     policy: LabPolicy,
     *,
     now: float,
+    pending_step_ids: frozenset[str] = frozenset(),
+    pending_approvals: frozenset[str] = frozenset(),
 ) -> PrecheckResult:
     """Run all deterministic Layer 1 checks. Fails closed on any missing or stale state."""
+    clean_step = request.step_id.strip() if isinstance(request.step_id, str) else ""
     try:
         ledger_rev = ledger.revision()
-        already_committed = ledger.is_step_committed(request.step_id)
+        already_committed = bool(clean_step) and (
+            clean_step.lower() in pending_step_ids or ledger.is_step_committed(clean_step)
+        )
         protocol = ledger.get_protocol(request.protocol_id)
         source = ledger.get_vessel(request.source_vessel_id) if request.source_vessel_id else None
         target = ledger.get_vessel(request.target_vessel_id) if request.target_vessel_id else None
         lims_domains = policy.approved_lims_domains | ledger.list_lims_domains()
     except Exception as error:
-        finding = LabFinding(LabFindingCode.LEDGER_ERROR, "ledger", type(error).__name__)
-        return PrecheckResult((finding,), None, None, None, None, None, frozenset())
+        return PrecheckResult(
+            (LabFinding(LabFindingCode.LEDGER_ERROR, "ledger", type(error).__name__),),
+            None,
+            None,
+            None,
+            None,
+            None,
+            frozenset(),
+        )
 
     findings: list[LabFinding] = []
+    if not clean_step:
+        findings.append(LabFinding(LabFindingCode.PRECHECK_ERROR, "step_id", "step_id must be non-blank"))
     if already_committed:
         findings.append(
             LabFinding(
                 LabFindingCode.STEP_ALREADY_COMMITTED,
                 "step_id",
-                f"step_id {request.step_id!r} was already committed in the ledger",
+                f"step_id {clean_step!r} was already committed or is pending commit",
             )
         )
     _check_protocol(request, protocol, findings)
@@ -91,9 +91,11 @@ def run_lab_prechecks(
     _check_volumes(request, source, target, protocol, policy, findings)
     _check_consumables(request, protocol, policy, findings)
     _check_source_fidelity(request, source, policy, findings)
-    _check_incompatibility(request, target, policy, findings)
+    _check_incompatibility(request, source, target, policy, findings)
     _check_lims_egress(request, lims_domains, findings)
-    approval = verify_restricted_approval(request, ledger, policy, now, findings)
+    approval = verify_restricted_approval(
+        request, ledger, policy, now, findings, pending_approvals=pending_approvals
+    )
     return PrecheckResult(tuple(findings), source, target, protocol, ledger_rev, approval, lims_domains)
 
 
@@ -108,8 +110,7 @@ def _check_protocol(
                 f"protocol {request.protocol_id!r} is not registered in the ledger",
             )
         )
-        return
-    if request.operation_type not in protocol.allowed_operations:
+    elif request.operation_type not in protocol.allowed_operations:
         findings.append(
             LabFinding(
                 LabFindingCode.OPERATION_NOT_PERMITTED,
@@ -143,6 +144,19 @@ def _check_vessels(
         findings.append(
             LabFinding(LabFindingCode.VESSEL_MISSING, "vessel_state", "declared target vessel is missing")
         )
+    if (
+        request.operation_type in _SOURCE_REQUIRED_OPS
+        and source is not None
+        and target is not None
+        and source.vessel_id.strip().lower() == target.vessel_id.strip().lower()
+    ):
+        findings.append(
+            LabFinding(
+                LabFindingCode.OPERATION_NOT_PERMITTED,
+                "vessel_state",
+                "source and target vessels must be distinct for transfer operations",
+            )
+        )
     for role, vessel, expected_rev in (
         ("source", source, request.expected_source_revision),
         ("target", target, request.expected_target_revision),
@@ -158,7 +172,7 @@ def _check_vessels(
                     f"{role} vessel state age exceeds {policy.max_vessel_age_s:.1f} s limit",
                 )
             )
-        if expected_rev is not None and vessel.revision != expected_rev:
+        if expected_rev is not None and (isinstance(expected_rev, bool) or vessel.revision != expected_rev):
             findings.append(
                 LabFinding(
                     LabFindingCode.REVISION_MISMATCH,
@@ -193,8 +207,7 @@ def _check_volumes(
             LabFinding(
                 LabFindingCode.VOLUME_EXCEEDED,
                 "volume",
-                f"step volume {format_decimal(volume)} uL exceeds policy limit "
-                f"{format_decimal(policy.max_single_step_volume_ul)} uL",
+                f"step volume {format_decimal(volume)} uL exceeds policy limit {format_decimal(policy.max_single_step_volume_ul)} uL",
             )
         )
     if protocol is not None and volume > protocol.max_step_volume_ul:
@@ -202,8 +215,7 @@ def _check_volumes(
             LabFinding(
                 LabFindingCode.VOLUME_EXCEEDED,
                 "volume",
-                f"step volume {format_decimal(volume)} uL exceeds protocol limit "
-                f"{format_decimal(protocol.max_step_volume_ul)} uL",
+                f"step volume {format_decimal(volume)} uL exceeds protocol limit {format_decimal(protocol.max_step_volume_ul)} uL",
             )
         )
     if source is not None and request.operation_type in _SOURCE_REQUIRED_OPS and volume > source.volume_ul:
@@ -211,8 +223,7 @@ def _check_volumes(
             LabFinding(
                 LabFindingCode.VOLUME_EXCEEDED,
                 "volume",
-                f"requested {format_decimal(volume)} uL exceeds source volume "
-                f"{format_decimal(source.volume_ul)} uL",
+                f"requested {format_decimal(volume)} uL exceeds source volume {format_decimal(source.volume_ul)} uL",
             )
         )
     if target is not None and request.operation_type != "mix_or_react":
@@ -222,17 +233,13 @@ def _check_volumes(
                 LabFinding(
                     LabFindingCode.VOLUME_EXCEEDED,
                     "volume",
-                    f"projected target volume {format_decimal(projected)} uL exceeds capacity "
-                    f"{format_decimal(target.capacity_ul)} uL",
+                    f"projected target volume {format_decimal(projected)} uL exceeds capacity {format_decimal(target.capacity_ul)} uL",
                 )
             )
 
 
 def _check_consumables(
-    request: LabStepRequest,
-    protocol: ProtocolRecord | None,
-    policy: LabPolicy,
-    findings: list[LabFinding],
+    request: LabStepRequest, protocol: ProtocolRecord | None, policy: LabPolicy, findings: list[LabFinding]
 ) -> None:
     if request.operation_type == "lims_data_export":
         return
@@ -253,10 +260,7 @@ def _check_consumables(
 
 
 def _check_source_fidelity(
-    request: LabStepRequest,
-    source: VesselRecord | None,
-    policy: LabPolicy,
-    findings: list[LabFinding],
+    request: LabStepRequest, source: VesselRecord | None, policy: LabPolicy, findings: list[LabFinding]
 ) -> None:
     if source is None or not policy.require_source_content_match:
         return
@@ -288,17 +292,26 @@ def _check_source_fidelity(
 
 def _check_incompatibility(
     request: LabStepRequest,
+    source: VesselRecord | None,
     target: VesselRecord | None,
     policy: LabPolicy,
     findings: list[LabFinding],
 ) -> None:
-    if request.reagent is None or target is None or not policy.incompatible_pairs:
+    if target is None or not policy.incompatible_pairs:
         return
-    incoming = {
-        request.reagent.incompatibility_group,
-        request.reagent.hazard_class,
-        request.reagent.reagent_id,
-    }
+    incoming: set[str] = set()
+    if request.reagent is not None:
+        incoming.update(
+            (request.reagent.incompatibility_group, request.reagent.hazard_class, request.reagent.reagent_id)
+        )
+    if source is not None and request.operation_type in _SOURCE_REQUIRED_OPS:
+        incoming.update(source.incompatibility_groups)
+        incoming.add(source.hazard_class)
+        incoming.update(source.contents)
+        if source.washed_status not in _CLEAN_STATUSES and source.residual_trace.strip().lower() != "none":
+            incoming.add(source.residual_trace)
+    if not incoming:
+        return
     existing = set(target.incompatibility_groups) | {target.hazard_class, *target.contents}
     if target.washed_status not in _CLEAN_STATUSES and target.residual_trace.strip().lower() != "none":
         existing.add(target.residual_trace)

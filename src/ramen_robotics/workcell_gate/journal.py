@@ -86,15 +86,27 @@ def verify_chain(
     previous = anchor
     expected_seq: int | None = None
     for index, entry in enumerate(entries, start=1):
+        if not isinstance(entry, Mapping):
+            problems.append(f"entry {index}: entry is not a mapping")
+            continue
         if entry.get("schema") != schema:
             problems.append(f"entry {index}: schema is not {schema}")
         if entry.get("prev_sha256") != previous:
             problems.append(f"entry {index}: prev_sha256 does not link to the previous entry")
-        if entry.get("entry_sha256") != entry_digest(entry):
-            problems.append(f"entry {index}: entry_sha256 does not match its contents")
+        try:
+            digest = entry_digest(entry)
+        except (TypeError, ValueError):
+            problems.append(f"entry {index}: entry contents are not canonical JSON")
+        else:
+            if entry.get("entry_sha256") != digest:
+                problems.append(f"entry {index}: entry_sha256 does not match its contents")
         seq = entry.get("seq")
-        if expected_seq is not None and seq != expected_seq:
-            problems.append(f"entry {index}: seq {seq} is out of order")
-        expected_seq = (seq + 1) if isinstance(seq, int) else None
+        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 1:
+            problems.append(f"entry {index}: seq {seq!r} must be a positive integer")
+            expected_seq = None
+        else:
+            if expected_seq is not None and seq != expected_seq:
+                problems.append(f"entry {index}: seq {seq} is out of order")
+            expected_seq = seq + 1
         previous = str(entry.get("entry_sha256"))
     return problems

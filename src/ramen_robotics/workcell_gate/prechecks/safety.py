@@ -12,6 +12,15 @@ from .base import Finding, FindingCode
 from .evidence import verify_token
 
 
+def _finite_non_neg(value: object) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value >= 0
+    )
+
+
 class SafetyStateCheck:
     """No motion or setpoint change while a lockout is active or a safeguard reports a fault."""
 
@@ -64,12 +73,17 @@ class MotionEnvelopeCheck:
             )
         envelope = profile.speed_envelope(snapshot.mode)
         speed = request.commanded_velocity_mps
+        force = request.commanded_force_nm
+        if not _finite_non_neg(force):
+            findings.append(
+                Finding(FindingCode.MODE_CONFLICT, self.name, "commanded force must be finite and >= 0")
+            )
         if envelope is None:
             findings.append(
                 Finding(FindingCode.MODE_CONFLICT, self.name, f"no speed envelope for {snapshot.mode}")
             )
         else:
-            if not (math.isfinite(speed) and speed <= envelope.max_tcp_speed_mps):
+            if not (_finite_non_neg(speed) and speed <= envelope.max_tcp_speed_mps):
                 findings.append(
                     Finding(
                         FindingCode.MODE_CONFLICT,
@@ -78,7 +92,9 @@ class MotionEnvelopeCheck:
                     )
                 )
             separation = snapshot.nearest_human_m
-            if separation is not None and not (separation >= envelope.min_separation_m):
+            if separation is not None and not (
+                _finite_non_neg(separation) and separation >= envelope.min_separation_m
+            ):
                 findings.append(
                     Finding(
                         FindingCode.SEPARATION_BELOW_ENVELOPE,

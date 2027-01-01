@@ -9,6 +9,7 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 from typing import Any
 
@@ -107,6 +108,23 @@ class EnvelopeInstaller:
 
 def _number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _valid_iso_utc(value: Any) -> bool:
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return parsed.tzinfo is not None
+
+
+def _local_num_problem(findings: list[SkillFinding], value: Any, name: str) -> bool:
+    if _number(value) and float(value) >= 0:
+        return True
+    findings.append(SkillFinding(SkillFindingCode.PROPOSAL_INVALID, f"{name} (finite non-negative number)"))
+    return False
 
 
 class SkillGate:
@@ -264,20 +282,26 @@ class SkillGate:
     def _local_findings(self, proposal: SkillProposal) -> list[SkillFinding]:
         findings: list[SkillFinding] = []
         limits = self._limits
-        for name in ("skill_id", "scene_id", "perceived_at", "origin"):
+        for name in ("skill_id", "scene_id", "origin"):
             value = getattr(proposal, name)
             if not (isinstance(value, str) and value.strip()):
                 findings.append(SkillFinding(SkillFindingCode.PROPOSAL_INVALID, f"{name} (non-blank string)"))
+        if not _valid_iso_utc(proposal.perceived_at):
+            findings.append(
+                SkillFinding(SkillFindingCode.PROPOSAL_INVALID, "perceived_at (ISO 8601 timestamp with tz)")
+            )
         if proposal.human_separation_m is None:
             findings.append(SkillFinding(SkillFindingCode.SEPARATION_MISSING, "no human-separation reading"))
+        else:
+            _local_num_problem(findings, proposal.human_separation_m, "human_separation_m")
         speed, force = proposal.max_tcp_speed_mps, proposal.max_force
-        if _number(speed) and speed > limits.max_tcp_speed_mps:
+        if _local_num_problem(findings, speed, "max_tcp_speed_mps") and speed > limits.max_tcp_speed_mps:
             findings.append(
                 SkillFinding(
                     SkillFindingCode.SPEED_ABOVE_SITE_LIMIT, "requested speed exceeds the site limit"
                 )
             )
-        if _number(force) and force > limits.max_force:
+        if _local_num_problem(findings, force, "max_force") and force > limits.max_force:
             findings.append(
                 SkillFinding(
                     SkillFindingCode.FORCE_ABOVE_SITE_LIMIT, "requested force exceeds the site limit"

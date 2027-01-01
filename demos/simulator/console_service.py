@@ -72,16 +72,26 @@ class ConsoleService:
             "last_trace": self._last_trace,
         }
 
+    @staticmethod
+    def _opt_bool(payload: Mapping[str, Any], key: str, default: bool) -> bool:
+        if key not in payload:
+            return default
+        value = payload[key]
+        if not isinstance(value, bool):
+            raise SessionError("bad_request", f"{key} must be a boolean", status=400)
+        return value
+
     def run_trace(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         scenario_id = str(payload.get("scenario_id", "nav_reroute"))
         valid_ids = {item["id"] for item in TRACE_SCENARIOS}
         if scenario_id not in valid_ids:
             raise SessionError("bad_request", f"unknown trace scenario: {scenario_id!r}", status=400)
-        estop_active = bool(payload.get("estop_active", scenario_id == "estop_loto_masking"))
-        loto_active = bool(payload.get("loto_active", False))
-        use_keyed = self._session.mode == "keyed" and bool(payload.get("use_live_llm", False))
+        estop_active = self._opt_bool(payload, "estop_active", scenario_id == "estop_loto_masking")
+        loto_active = self._opt_bool(payload, "loto_active", False)
+        use_live_llm = self._opt_bool(payload, "use_live_llm", False)
+        use_keyed = self._session.mode == "keyed" and use_live_llm
         with self._lock:
-            self._checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+            self._checkpoint_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             if use_keyed:
                 with HttpOpenAiLlmAdapter(
                     base_url=self._llm_base_url,
@@ -189,17 +199,20 @@ class ConsoleService:
         }
 
     def _read_checkpoints(self) -> list[dict[str, Any]]:
-        if not self._checkpoint_path.is_file():
+        if not self._checkpoint_path.is_file() or self._checkpoint_path.is_symlink():
             return []
         rows: list[dict[str, Any]] = []
         try:
             with sqlite3.connect(self._checkpoint_path) as conn:
-                tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]
-                if not tables:
+                tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                if "run_checkpoints" in tables:
+                    cols = [r[1] for r in conn.execute('PRAGMA table_info("run_checkpoints")')]
+                    cursor = conn.execute('SELECT * FROM "run_checkpoints" ORDER BY rowid DESC LIMIT 25')
+                elif "checkpoints" in tables:
+                    cols = [r[1] for r in conn.execute('PRAGMA table_info("checkpoints")')]
+                    cursor = conn.execute('SELECT * FROM "checkpoints" ORDER BY rowid DESC LIMIT 25')
+                else:
                     return []
-                table = "checkpoints" if "checkpoints" in tables else tables[0]
-                cols = [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
-                cursor = conn.execute(f"SELECT * FROM {table} ORDER BY rowid DESC LIMIT 25")  # noqa: S608
                 for idx, rec in enumerate(cursor.fetchall(), 1):
                     mapped = dict(zip(cols, rec, strict=False))
                     run_id = str(mapped.get("run_id") or f"run-{idx}")

@@ -152,8 +152,10 @@ class VesselRecord:
     updated_at: float = 0.0
 
     def __post_init__(self) -> None:
-        if not self.vessel_id.strip():
+        clean_id = self.vessel_id.strip() if isinstance(self.vessel_id, str) else ""
+        if not clean_id:
             raise LabPolicyError("vessel_id must be non-blank")
+        object.__setattr__(self, "vessel_id", clean_id)
         if self.washed_status not in WASHED_STATUSES:
             raise LabPolicyError(f"unknown washed_status: {self.washed_status!r}")
         vol = parse_decimal(self.volume_ul, field_name="volume_ul")
@@ -181,8 +183,10 @@ class ProtocolRecord:
     description: str = ""
 
     def __post_init__(self) -> None:
-        if not self.protocol_id.strip():
+        clean_id = self.protocol_id.strip() if isinstance(self.protocol_id, str) else ""
+        if not clean_id:
             raise LabPolicyError("protocol_id must be non-blank")
+        object.__setattr__(self, "protocol_id", clean_id)
         if not self.allowed_operations or any(op not in LAB_OPERATIONS for op in self.allowed_operations):
             raise LabPolicyError("allowed_operations must contain valid operation types")
         vol = parse_decimal(self.max_step_volume_ul, field_name="max_step_volume_ul")

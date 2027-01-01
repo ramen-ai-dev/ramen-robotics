@@ -165,11 +165,10 @@ class WorkcellDomainModule:
     def _build_request(self, action: ProposedAction) -> WorkcellRequest | None:
         args = action.arguments
         if action.action_type == WORKCELL_MOTION_TOOL:
-            raw_action = str(args.get("action_type", "PICK_AND_PLACE")).strip().upper()
-            action_type: ManipulationActionType = cast(
-                ManipulationActionType,
-                raw_action if raw_action in _VALID_ACTIONS else "PICK_AND_PLACE",
-            )
+            raw_action = str(args.get("action_type", "")).strip().upper()
+            if raw_action not in _VALID_ACTIONS:
+                return None
+            action_type: ManipulationActionType = cast(ManipulationActionType, raw_action)
             return CellMotion(
                 robot_id=str(args.get("robot_id", "")).strip(),
                 action_type=action_type,
@@ -189,7 +188,20 @@ class WorkcellDomainModule:
         return None
 
     def validate(self, action: ProposedAction, hydrated: HydratedState) -> ValidationResult:
-        del hydrated
+        if (self._estop is not None and bool(self._estop())) or bool(hydrated.facts.get("estop")):
+            return ValidationResult(
+                ok=False,
+                code="ESTOP_ACTIVE",
+                steering="Emergency stop is active; cell write operations are held.",
+            )
+        if action.action_type == WORKCELL_MOTION_TOOL:
+            raw_action = str(action.arguments.get("action_type", "")).strip().upper()
+            if raw_action not in _VALID_ACTIONS:
+                return ValidationResult(
+                    ok=False,
+                    code="INVALID_ACTION_TYPE",
+                    steering=f"Use a valid action_type from {list(_VALID_ACTIONS)}.",
+                )
         request = self._build_request(action)
         if request is None:
             return ValidationResult(
@@ -197,7 +209,7 @@ class WorkcellDomainModule:
                 code="UNSUPPORTED_TOOL",
                 steering=f"Tool {action.action_type} is not permitted in WorkcellDomainModule.",
             )
-        snapshot = self._last_snapshot if self._last_snapshot is not None else self._state.snapshot()
+        snapshot = self._state.snapshot()
         findings = run_prechecks(default_prechecks(), request, snapshot, self._gate.profile)
         if findings:
             codes = ", ".join(f.code_value for f in findings)
@@ -210,13 +222,22 @@ class WorkcellDomainModule:
         return ValidationResult(ok=True)
 
     def authorize(self, action: ProposedAction, hydrated: HydratedState) -> PolicyDecision:
+        if (self._estop is not None and bool(self._estop())) or bool(hydrated.facts.get("estop")):
+            return PolicyDecision(
+                allowed=False,
+                layer=1,
+                code="ESTOP_ACTIVE",
+                steering="Emergency stop is active; cell write operations are held.",
+            )
         request = self._build_request(action)
         if request is None:
             return PolicyDecision(
                 allowed=False,
-                layer=2,
-                code="UNSUPPORTED_TOOL",
-                steering="Use an authorized operational cell tool.",
+                layer=1,
+                code="INVALID_ACTION_TYPE"
+                if action.action_type == WORKCELL_MOTION_TOOL
+                else "UNSUPPORTED_TOOL",
+                steering="Use an authorized operational cell tool with a valid action_type.",
             )
         decision = self._gate.submit(request)
         gate = decision.gate

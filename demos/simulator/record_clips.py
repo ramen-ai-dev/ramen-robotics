@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -79,6 +80,9 @@ def _convert_mp4(webm_path: Path) -> Path | None:
     return mp4_path
 
 
+_SAFE_SLUG = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
 def _parse_targets(raw: str) -> list[tuple[str, str | None]]:
     targets: list[tuple[str, str | None]] = []
     for entry in raw.split(","):
@@ -87,8 +91,13 @@ def _parse_targets(raw: str) -> list[tuple[str, str | None]]:
             continue
         if ":" in cleaned:
             sid, cid = cleaned.split(":", 1)
-            targets.append((sid.strip(), cid.strip() or None))
+            sid_c, cid_c = sid.strip(), cid.strip() or None
+            if not _SAFE_SLUG.match(sid_c) or (cid_c is not None and not _SAFE_SLUG.match(cid_c)):
+                raise ValueError(f"invalid scenario target: {cleaned!r}")
+            targets.append((sid_c, cid_c))
         else:
+            if not _SAFE_SLUG.match(cleaned):
+                raise ValueError(f"invalid scenario target: {cleaned!r}")
             targets.append((cleaned, None))
     return targets
 
@@ -144,7 +153,8 @@ def _record_in_browser(
                     confirm.dispatch_event("click")
             download = dl_info.value
             suffix = f"{sid}-{case_id}" if case_id else sid
-            target = out_dir / f"{suffix}-{clip_type}-{download.suggested_filename}"
+            safe_name = Path(download.suggested_filename).name
+            target = out_dir / f"{suffix}-{clip_type}-{safe_name}"
             download.save_as(str(target))
             saved.append(target)
             if convert_mp4:

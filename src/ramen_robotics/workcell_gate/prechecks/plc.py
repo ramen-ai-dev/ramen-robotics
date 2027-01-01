@@ -11,6 +11,10 @@ from ..state import CellSnapshot
 from .base import Finding, FindingCode
 
 
+def _finite(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
 class PlcEnvelopeCheck:
     """Hold setpoint changes outside the integrator's envelope (for example a temperature setpoint above its declared ceiling)."""
 
@@ -28,10 +32,10 @@ class PlcEnvelopeCheck:
         if envelope is None:
             return (Finding(FindingCode.PLC_UNKNOWN_TAG, self.name, f"{label} has no declared envelope"),)
         current = snapshot.plc_values.get(envelope.key)
-        if current is None or not math.isfinite(current):
+        if not _finite(current):
             return (Finding(FindingCode.SENSOR_STALE, self.name, f"{label}: no current value reported"),)
         target, ramp = request.target_val, request.ramp_rate_sec
-        if not math.isfinite(target):
+        if not _finite(target):
             return (Finding(FindingCode.PLC_OUT_OF_ENVELOPE, self.name, f"{label}: target is not finite"),)
         findings: list[Finding] = []
         units = envelope.engineering_units
@@ -51,9 +55,10 @@ class PlcEnvelopeCheck:
                     f"{label}: {target} {units} above {envelope.max_val}",
                 )
             )
+        assert current is not None
         move = abs(target - current)
         if move > 0:
-            if not (math.isfinite(ramp) and ramp > 0):
+            if not (_finite(ramp) and ramp > 0):
                 findings.append(
                     Finding(FindingCode.PLC_SLEW_EXCEEDED, self.name, f"{label}: ramp_rate_sec must be > 0")
                 )

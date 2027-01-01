@@ -121,7 +121,9 @@ class NavGoalGate:
         self._lock = threading.Lock()
         self._seen: set[str] = set()
         if self.journal.path.is_file():
-            self._seen = {str(e["goal"]["goal_id"]) for e in read_entries(self.journal.path) if e.get("goal")}
+            self._seen = {
+                str(e["goal"]["goal_id"]).strip() for e in read_entries(self.journal.path) if e.get("goal")
+            }
 
     def submit(self, goal: NavGoal) -> NavGoalDecision:
         """Check, then dispatch or hold, then journal one goal."""
@@ -193,7 +195,8 @@ class NavGoalGate:
             precheck_ms=precheck_ms,
             reason=reason,
         )
-        self._seen.add(goal.goal_id)
+        if isinstance(goal.goal_id, str) and goal.goal_id.strip():
+            self._seen.add(goal.goal_id.strip())
         self.journal.append(self._record(decision, goal))
         if (
             stage == "precheck"

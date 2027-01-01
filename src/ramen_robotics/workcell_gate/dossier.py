@@ -1,21 +1,4 @@
-"""Tamper-evident audit dossier for one cell and period.
-
-The dossier supports traceability records of software interventions under
-ISO 10218-2:2025 (robot applications and robot cells) and Regulation (EU) 2023/1230
-(applies from January 20, 2027). It does not state conformity with either; clause-level
-mapping is tracked in ``docs/rfcs/0002-workcell-gate.md``.
-
-Layout (``ramen-robotics.dossier/1``)::
-
-    manifest.json        cell, period, versions, counts, chain anchor and head, SHA-256 of every file
-    interventions.jsonl  workcell journal entries in the period (holds and releases)
-    receipts.jsonl       the gate audit lines joined by tool_call_id (input text + Schema V5 receipt)
-    verification.json    receipt, chain and join check results at export time
-    DOSSIER.md           human-readable summary
-
-Export refuses on a broken chain, a missing or inconsistent receipt join, any receipt that
-does not verify, a different cell configuration, or a trial receipt unless ``allow_trial``.
-"""
+"""Tamper-evident audit dossier for one cell and period (ISO 10218-2:2025, EU 2023/1230)."""
 
 from __future__ import annotations
 
@@ -32,7 +15,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from ramen_robotics.gate import verify_audit_file
+from ramen_robotics.gate import receipt_class, verify_audit_file
 
 from .journal import GENESIS, read_entries, verify_chain
 from .profile import CellProfile
@@ -93,7 +76,8 @@ def _sha256(path: Path) -> str:
 
 
 def _write(path: Path, text: str) -> None:
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(path, flags, 0o600)
     with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
         handle.write(text)
 
@@ -172,20 +156,25 @@ def export_dossier(
     joined, join_problems = _join(selected, receipt_lines)
     problems += join_problems
     trial = sum(
-        1 for line in joined if line.get("evaluated") is True and line.get("receipt_class") == "trial"
+        1
+        for line in joined
+        if line.get("evaluated") is True and receipt_class(line.get("receipt")) == "trial"
     )
     production = sum(
-        1 for line in joined if line.get("evaluated") is True and line.get("receipt_class") != "trial"
+        1
+        for line in joined
+        if line.get("evaluated") is True and receipt_class(line.get("receipt")) == "production"
     )
     if trial and not allow_trial:
         problems.append(
-            f"{trial} trial receipt(s) are not persistent audit proof; pass allow_trial=True to export "
-            "a dossier labeled as trial evidence"
+            f"{trial} trial receipt(s) are not persistent audit proof; pass allow_trial=True to export a dossier labeled as trial evidence"
         )
     if problems:
         raise DossierError(problems)
 
     partial = out.with_name(out.name + ".partial")
+    if partial.is_symlink():
+        raise DossierError([f"{partial} must not be a symlink"])
     if partial.exists():
         shutil.rmtree(partial)
     partial.mkdir(parents=True, mode=0o700)
@@ -200,8 +189,7 @@ def export_dossier(
         if receipt_problems:
             raise DossierError(receipt_problems)
         evidence_class = "trial" if trial else "production"
-        anchor = str(selected[0]["prev_sha256"])
-        head = str(selected[-1]["entry_sha256"])
+        anchor, head = str(selected[0]["prev_sha256"]), str(selected[-1]["entry_sha256"])
         verification = {
             "verified_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "receipts": receipt_problems,
@@ -248,16 +236,7 @@ def export_dossier(
     except BaseException:
         shutil.rmtree(partial, ignore_errors=True)
         raise
-    return DossierManifest(
-        path=out,
-        evidence_class=evidence_class,
-        decisions=len(selected),
-        by_outcome=by_outcome,
-        receipts_production=production,
-        receipts_trial=trial,
-        chain_head=head,
-        files=files,
-    )
+    return DossierManifest(out, evidence_class, len(selected), by_outcome, production, trial, head, files)
 
 
 def verify_dossier(

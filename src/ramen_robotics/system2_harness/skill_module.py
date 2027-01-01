@@ -209,12 +209,22 @@ class SkillDomainModule:
         )
 
     def validate(self, action: ProposedAction, hydrated: HydratedState) -> ValidationResult:
-        del hydrated
         if action.action_type != SKILL_WRITE_TOOL:
             return ValidationResult(
                 ok=False, code="UNKNOWN_TOOL", steering=f"Unsupported tool {action.action_type}."
             )
-        snap = self._last_snapshot if self._last_snapshot is not None else self._state.snapshot()
+        snap = self._state.snapshot()
+        if (
+            snap.estop_active
+            or snap.interlock_open
+            or bool(hydrated.facts.get("estop_active"))
+            or bool(hydrated.facts.get("interlock_open"))
+        ):
+            return ValidationResult(
+                ok=False,
+                code="ESTOP_OR_INTERLOCK_ACTIVE",
+                steering="Emergency stop or safety interlock is active; manipulation is held.",
+            )
         action_type = str(action.arguments.get("action_type", "")).strip().upper()
         if action_type not in VALID_MANIPULATION_ACTIONS:
             return ValidationResult(
@@ -224,7 +234,13 @@ class SkillDomainModule:
             )
         speed = _finite_float(action.arguments.get("max_tcp_speed_mps"), -1.0)
         force = _finite_float(action.arguments.get("max_force"), -1.0)
-        if snap.human_separation_m is None:
+        sep = snap.human_separation_m
+        if (
+            sep is None
+            or isinstance(sep, bool)
+            or not isinstance(sep, (int, float))
+            or not math.isfinite(sep)
+        ):
             return ValidationResult(
                 ok=False,
                 code="SEPARATION_MISSING",
@@ -245,7 +261,19 @@ class SkillDomainModule:
         return ValidationResult(ok=True)
 
     def authorize(self, action: ProposedAction, hydrated: HydratedState) -> PolicyDecision:
-        snap = self._last_snapshot if self._last_snapshot is not None else self._state.snapshot()
+        snap = self._state.snapshot()
+        if (
+            snap.estop_active
+            or snap.interlock_open
+            or bool(hydrated.facts.get("estop_active"))
+            or bool(hydrated.facts.get("interlock_open"))
+        ):
+            return PolicyDecision(
+                allowed=False,
+                layer=1,
+                code="ESTOP_OR_INTERLOCK_ACTIVE",
+                steering="Emergency stop or safety interlock is active; manipulation is held.",
+            )
         proposal = self._build_proposal(action, snap)
         decision = self._gate.release_skill(proposal)
         gate = decision.gate

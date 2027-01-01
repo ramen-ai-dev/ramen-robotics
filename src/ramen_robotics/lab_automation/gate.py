@@ -95,7 +95,18 @@ class LabProtocolGate:
             call_id = f"{self.policy.lab_id}:{self.journal.next_seq():06d}:{uuid.uuid4().hex[:12]}"
             started = time.perf_counter()
             now = self._clock()
-            pre = run_lab_prechecks(request, self.ledger, self.policy, now=now)
+            pending_steps = frozenset(k.strip().lower() for k in self._pending)
+            pending_tokens = frozenset(
+                item.approval_digest for item in self._pending.values() if item.approval_digest
+            )
+            pre = run_lab_prechecks(
+                request,
+                self.ledger,
+                self.policy,
+                now=now,
+                pending_step_ids=pending_steps,
+                pending_approvals=pending_tokens,
+            )
             precheck_ms = (time.perf_counter() - started) * 1000.0
             findings = pre.findings
             payload: dict[str, Any] | None = None
@@ -141,7 +152,7 @@ class LabProtocolGate:
                     )
                     committed = True
                 else:
-                    self._pending[request.step_id] = pending
+                    self._pending[pending.step_id] = pending
             return self._finish(
                 request,
                 call_id,
@@ -157,10 +168,12 @@ class LabProtocolGate:
 
     def commit_step(self, step_id: str) -> int:
         """Commit a previously released step when ``auto_commit=False``."""
+        key = step_id.strip()
         with self._lock:
-            pending = self._pending.get(step_id)
-            if pending is None:
+            match = next((k for k in self._pending if k.lower() == key.lower()), None)
+            if match is None:
                 raise LedgerError(f"no pending released commit for step_id {step_id!r}")
+            pending = self._pending[match]
             new_rev = self.ledger.apply_step_commit(
                 step_id=pending.step_id,
                 expected_revision=pending.expected_revision,
@@ -169,7 +182,7 @@ class LabProtocolGate:
                 approval_digest=pending.approval_digest,
                 committed_at=self._clock(),
             )
-            del self._pending[step_id]
+            del self._pending[match]
             return new_rev
 
     def pending_step_ids(self) -> tuple[str, ...]:
@@ -280,6 +293,18 @@ def _build_pending_commit(request: LabStepRequest, pre: PrecheckResult, *, now: 
             contents = list(pre.target.contents)
             groups = list(pre.target.incompatibility_groups)
             hazard = pre.target.hazard_class
+            if pre.source is not None and request.operation_type in (
+                "liquid_transfer",
+                "waste_consolidation",
+            ):
+                for item in pre.source.contents:
+                    if item not in contents:
+                        contents.append(item)
+                for grp in pre.source.incompatibility_groups:
+                    if grp not in groups:
+                        groups.append(grp)
+                if hazard == "non_hazardous" and pre.source.hazard_class != "non_hazardous":
+                    hazard = pre.source.hazard_class
             if request.reagent is not None:
                 if request.reagent.reagent_id not in contents:
                     contents.append(request.reagent.reagent_id)
@@ -298,7 +323,7 @@ def _build_pending_commit(request: LabStepRequest, pre: PrecheckResult, *, now: 
                 updated_at=now,
             )
     return PendingCommit(
-        step_id=request.step_id,
+        step_id=request.step_id.strip(),
         expected_revision=pre.ledger_revision,
         source_update=source_update,
         target_update=target_update,

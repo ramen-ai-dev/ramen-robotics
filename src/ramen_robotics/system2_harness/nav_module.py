@@ -42,7 +42,7 @@ def _zone_is_open(status: ZoneStatus) -> bool:
     if status.instruction is not None and status.release is None:
         return False
     if not status.readings:
-        return True
+        return False
     return all(reading.physical == PHYSICAL_CLEAR for reading in status.readings)
 
 
@@ -171,7 +171,13 @@ class NavGoalDomainModule:
             return ValidationResult(
                 ok=False, code="UNKNOWN_TOOL", steering=f"Unsupported tool {action.action_type}."
             )
-        snapshot = self._last_snapshot if self._last_snapshot is not None else self._state.snapshot()
+        if (self._estop is not None and bool(self._estop())) or bool(hydrated.facts.get("estop")):
+            return ValidationResult(
+                ok=False,
+                code="ESTOP_ACTIVE",
+                steering="Emergency stop is active; navigation dispatches are held.",
+            )
+        snapshot = self._state.snapshot()
         goal = self._build_goal(action, unique_id=False)
         if not goal.route_zones:
             return ValidationResult(
@@ -204,6 +210,13 @@ class NavGoalDomainModule:
         return ValidationResult(ok=True)
 
     def authorize(self, action: ProposedAction, hydrated: HydratedState) -> PolicyDecision:
+        if (self._estop is not None and bool(self._estop())) or bool(hydrated.facts.get("estop")):
+            return PolicyDecision(
+                allowed=False,
+                layer=1,
+                code="ESTOP_ACTIVE",
+                steering="Emergency stop is active; navigation dispatches are held.",
+            )
         goal = self._build_goal(action, unique_id=True)
         decision = self._gate.submit(goal)
         gate = decision.gate

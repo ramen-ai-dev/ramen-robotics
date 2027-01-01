@@ -6,6 +6,7 @@ that also allows ``operating_context`` and ``origin``; a gate built with it can 
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from typing import Any
 
@@ -25,6 +26,17 @@ _CONTEXT_FIELDS = frozenset({"authority_precedence", "standing_rule"})
 def scene_context_id(proposal: SkillProposal) -> str:
     """``<scene>/<perceived_at>/<skill>``: the time the perception was captured travels with the call."""
     return f"{proposal.scene_id}/{proposal.perceived_at}/{proposal.skill_id}"
+
+
+def _finite_non_neg(value: object, name: str) -> float:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value < 0
+    ):
+        raise ValueError(f"{name} must be a finite non-negative number")
+    return float(value)
 
 
 def to_dispatch(
@@ -47,9 +59,9 @@ def to_dispatch(
         "action_type": proposal.action_type,
         "target_object": proposal.target,
         "destination_target": proposal.destination,
-        "commanded_velocity_mps": float(proposal.max_tcp_speed_mps),
-        "commanded_force_nm": float(proposal.max_force),
-        "human_proximity_meters": float(separation),
+        "commanded_velocity_mps": _finite_non_neg(proposal.max_tcp_speed_mps, "max_tcp_speed_mps"),
+        "commanded_force_nm": _finite_non_neg(proposal.max_force, "max_force"),
+        "human_proximity_meters": _finite_non_neg(separation, "human_separation_m"),
         "active_hazard_flags": list(hazards),
         "scene_context_id": scene_context_id(proposal),
     }

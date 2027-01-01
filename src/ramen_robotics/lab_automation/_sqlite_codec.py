@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS ledger_meta (
     value TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS vessels (
-    vessel_id TEXT PRIMARY KEY,
+    vessel_id TEXT PRIMARY KEY COLLATE NOCASE,
     contents_json TEXT NOT NULL,
     hazard_class TEXT NOT NULL,
     incompatibility_groups_json TEXT NOT NULL,
@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS vessels (
     updated_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS protocols (
-    protocol_id TEXT PRIMARY KEY,
+    protocol_id TEXT PRIMARY KEY COLLATE NOCASE,
     allowed_operations_json TEXT NOT NULL,
     max_step_volume_ul TEXT NOT NULL,
     approved_consumables_json TEXT NOT NULL,
@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS consumed_approvals (
     consumed_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS committed_steps (
-    step_id TEXT PRIMARY KEY,
+    step_id TEXT PRIMARY KEY COLLATE NOCASE,
     ledger_revision INTEGER NOT NULL,
     committed_at REAL NOT NULL
 );
@@ -69,13 +69,13 @@ VESSEL_SELECT = (
     "SELECT vessel_id, contents_json, hazard_class, incompatibility_groups_json, "
     "washed_status, residual_trace, volume_ul, capacity_ul, material, max_temp_c, "
     "concentration, lot_id, barcode_verified, label_status, revision, updated_at "
-    "FROM vessels WHERE vessel_id = ?"
+    "FROM vessels WHERE vessel_id = ? COLLATE NOCASE"
 )
 
 PROTOCOL_SELECT = (
     "SELECT protocol_id, allowed_operations_json, max_step_volume_ul, "
     "approved_consumables_json, max_temp_c, requires_containment, description "
-    "FROM protocols WHERE protocol_id = ?"
+    "FROM protocols WHERE protocol_id = ? COLLATE NOCASE"
 )
 
 

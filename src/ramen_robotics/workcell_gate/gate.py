@@ -15,10 +15,15 @@ dossier exporter joins journal entries to those receipt lines by ``tool_call_id`
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import json
+import math
 import os
 import threading
 import time
 import uuid
+from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -30,7 +35,15 @@ from ramen_robotics.gate import GateDecision, Outcome, RoboticsGate
 from .journal import WorkcellJournal
 from .prechecks import Finding, FindingCode, Precheck, default_prechecks, run_prechecks
 from .profile import CellProfile, json_safe
-from .requests import DataEgressRequest, WorkcellRequest, request_kind, request_summary, to_dispatch
+from .requests import (
+    BatchStart,
+    DataEgressRequest,
+    SafetyParameterChange,
+    WorkcellRequest,
+    request_kind,
+    request_summary,
+    to_dispatch,
+)
 from .state import CellSnapshot, StateProvider
 
 Stage = Literal["precheck", "gate", "local_only"]
@@ -52,6 +65,41 @@ _TOOL_FOR = {
     "SetpointChange": "adjust_plc_setpoint",
     "SafetyParameterChange": "mutate_safety_parameter",
 }
+MAX_SEEN_TOKENS = 4096
+
+
+def _finite_pos(value: object) -> bool:
+    return (
+        isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+    )
+
+
+def _token_replay_key(token: str) -> str:
+    """Derive a replay key from a signed token's ``jti`` claim (if present) and digest."""
+    parts = token.split(".")
+    if len(parts) == 4:
+        body = parts[2]
+        try:
+            claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+        except ValueError:
+            claims = None
+        if isinstance(claims, dict):
+            jti = claims.get("jti")
+            if isinstance(jti, str) and jti.strip():
+                return f"jti:{parts[1]}:{jti.strip()}"
+    return f"sha256:{hashlib.sha256(token.encode('utf-8')).hexdigest()}"
+
+
+def _request_token(request: WorkcellRequest) -> tuple[str, FindingCode] | None:
+    if isinstance(request, BatchStart) and request.work_order_token:
+        return request.work_order_token, FindingCode.WORK_ORDER_UNVERIFIED
+    if (
+        isinstance(request, SafetyParameterChange)
+        and request.physical_key_interlock_verified
+        and request.key_evidence_token
+    ):
+        return request.key_evidence_token, FindingCode.KEY_EVIDENCE_UNVERIFIED
+    return None
 
 
 @dataclass(frozen=True)
@@ -94,8 +142,8 @@ class WorkcellGate:
         max_snapshot_age_s: float = 1.0,
         clock: Callable[[], float] = time.time,
     ) -> None:
-        if not (max_snapshot_age_s > 0):
-            raise ValueError("max_snapshot_age_s must be > 0")
+        if not _finite_pos(max_snapshot_age_s):
+            raise ValueError("max_snapshot_age_s must be finite and > 0")
         self.profile = profile
         self.gate = gate
         self.state = state
@@ -103,10 +151,11 @@ class WorkcellGate:
         self.journal = WorkcellJournal(journal_path)
         base_checks = tuple(prechecks) if prechecks is not None else default_prechecks()
         self._prechecks = (*base_checks, *extra_prechecks)
-        self._max_age = max_snapshot_age_s
+        self._max_age = float(max_snapshot_age_s)
         self._clock = clock
         self._config_hash = profile.config_hash()
         self._lock = threading.Lock()
+        self._seen_tokens: OrderedDict[str, None] = OrderedDict()
 
     def submit(self, request: WorkcellRequest) -> WorkcellDecision:
         """Check, then dispatch or hold, then journal one request."""
@@ -130,6 +179,15 @@ class WorkcellGate:
                     snapshot,
                     LOCAL_ONLY_REASON,
                 )
+            token_info = _request_token(request)
+            replay_key: str | None = None
+            if token_info is not None and not findings:
+                token_str, replay_code = token_info
+                replay_key = _token_replay_key(token_str)
+                if replay_key in self._seen_tokens:
+                    findings += (
+                        Finding(replay_code, "token_replay", "signed evidence token has already been used"),
+                    )
             tool = _TOOL_FOR[request_kind(request)]
             if tool not in self.gate.tool_names:
                 findings += (Finding(FindingCode.TOOL_NOT_REGISTERED, "gate", f"{tool} is not registered"),)
@@ -144,10 +202,17 @@ class WorkcellGate:
                 return self._finish(
                     request, call_id, "precheck", Outcome.LOCAL_BLOCK, failure, None, snapshot
                 )
+            if replay_key is not None:
+                self._record_seen_token(replay_key)
             decision = self.gate.dispatch(tool_name, payload, tool_call_id=call_id)
             return self._finish(
                 request, call_id, "gate", decision.outcome, (), decision, snapshot, decision.reason
             )
+
+    def _record_seen_token(self, replay_key: str) -> None:
+        self._seen_tokens[replay_key] = None
+        while len(self._seen_tokens) > MAX_SEEN_TOKENS:
+            self._seen_tokens.popitem(last=False)
 
     def check_data_egress(self, request: DataEgressRequest) -> WorkcellDecision:
         """Alias of :meth:`submit` for :class:`DataEgressRequest`; never returns ``RELEASED``."""
@@ -158,7 +223,16 @@ class WorkcellGate:
             snapshot = self.state.snapshot()
         except Exception as error:  # an unreadable cell is a hold
             return None, (Finding(FindingCode.PRECHECK_ERROR, "state_provider", type(error).__name__),)
-        age = self._clock() - snapshot.taken_at
+        taken = snapshot.taken_at
+        if isinstance(taken, bool) or not isinstance(taken, (int, float)) or not math.isfinite(taken):
+            return snapshot, (
+                Finding(
+                    FindingCode.SNAPSHOT_STALE,
+                    "state_provider",
+                    "snapshot taken_at is not a finite timestamp",
+                ),
+            )
+        age = self._clock() - taken
         if not (abs(age) <= self._max_age):  # also catches NaN; small clock skew either way is tolerated
             return snapshot, (
                 Finding(

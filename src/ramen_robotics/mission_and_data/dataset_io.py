@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import os
 import tempfile
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -99,10 +100,19 @@ def episode_from_row(
             problems.append(f"{path_field} (list of [x, y, z] samples)")
     dt_s: float | None = None
     if dt_field is not None and row.get(dt_field) not in (None, ""):
-        try:
-            dt_s = float(row[dt_field])
-        except (TypeError, ValueError):
+        raw_dt = row[dt_field]
+        if isinstance(raw_dt, bool):
             problems.append(f"{dt_field} (number)")
+        else:
+            try:
+                parsed_dt = float(raw_dt)
+            except (TypeError, ValueError):
+                problems.append(f"{dt_field} (number)")
+            else:
+                if math.isfinite(parsed_dt):
+                    dt_s = parsed_dt
+                else:
+                    problems.append(f"{dt_field} (finite number)")
     return Episode(
         episode_id=episode_id,
         text=text,
